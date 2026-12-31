@@ -13,9 +13,11 @@ type Overlay = "none" | "pause" | "complete" | "gameover" | "help";
 interface LevelRecord { stars: number; bestGems: number; bestTimeMs: number | null }
 type Progress = Record<number, LevelRecord>;
 
+type ParticleKind = "dot" | "spark" | "star" | "ring" | "confetti" | "dust" | "feather" | "heart";
 interface Particle {
   x: number; y: number; vx: number; vy: number;
   life: number; maxLife: number; size: number; color: string; gravity: number;
+  kind: ParticleKind; rot: number; vr: number;
 }
 interface FloatText { x: number; y: number; text: string; life: number; color: string }
 
@@ -38,6 +40,8 @@ interface Engine {
   particles: Particle[]; floats: FloatText[];
   gemCombo: number; comboT: number;
   won: boolean;
+  // estado solo visual (no afecta a la jugabilidad)
+  skid: number; dustT: number; sparkleT: number; zoneFlash: number; fallVy: number;
 }
 
 const PW = 22;
@@ -183,6 +187,7 @@ export function App() {
       time: 0, camX: 0, camY: 0, invuln: 0, shake: 0, runT: 0, squash: 0,
       respawnX: data.startX, respawnY: data.startY,
       particles: [], floats: [], gemCombo: 0, comboT: 0, won: false,
+      skid: 0, dustT: 0, sparkleT: 0, zoneFlash: 0, fallVy: 0,
     };
     inputRef.current = { left: false, right: false, jump: false, jumpQueued: false };
     setHud({
@@ -329,7 +334,7 @@ export function App() {
 
   if (screen === "game") {
     return (
-      <div className="fixed inset-0 overflow-hidden bg-[#1d2440]">
+      <div className="anim-screen fixed inset-0 overflow-hidden bg-[#1d2440]">
           <div
             ref={containerRef}
             className="absolute inset-0"
@@ -399,7 +404,7 @@ export function App() {
 
           {hud.mode !== "normal" && (
             <div className="pointer-events-none absolute inset-x-0 top-36 flex justify-center px-4">
-              <p className="rounded-full bg-[#1d2440]/80 px-4 py-1.5 text-center text-sm font-black text-white shadow-lg backdrop-blur-sm">
+              <p key={hud.mode} className="anim-banner rounded-full bg-[#1d2440]/80 px-4 py-1.5 text-center text-sm font-black text-white shadow-lg backdrop-blur-sm">
                 {hud.mode === "flappy"
                   ? "¡Zona de vuelo! Toca la pantalla o SALTAR para aletear entre los obstáculos"
                   : "¡Carrera automática! Solo salta: toca la pantalla o SALTAR sobre las espinas"}
@@ -458,6 +463,25 @@ export function App() {
               title={level >= 50 ? "¡A dormir, Kira!" : "¡Nivel completado!"}
               subtitle={level >= 50 ? "Completaste los 50 paseos y Kira duerme en su camita soñada. ¡Felicidades, Bernard!" : `${levelName(level)} · ${theme.tagline}`}
             >
+              <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+                {Array.from({ length: 26 }, (_, i) => (
+                  <span
+                    key={i}
+                    className="anim-confetti absolute top-0 block h-2.5 w-1.5 rounded-[2px]"
+                    style={{
+                      left: `${(i * 37 + 6) % 96}%`,
+                      background: ["#ffb627", "#ff6b4a", "#37e0c8", "#ff8fab", "#7ec8f7"][i % 5],
+                      animationDelay: `${(i % 9) * 0.14}s`,
+                      animationDuration: `${1.5 + (i % 5) * 0.28}s`,
+                    }}
+                  />
+                ))}
+              </div>
+              <img
+                src={kiraPhoto}
+                alt="Kira celebrando el nivel completado"
+                className="anim-bounce-soft mx-auto -mt-1 h-20 w-20 rounded-full border-4 border-white object-cover shadow-lg"
+              />
               <div className="flex justify-center gap-2 py-1" aria-label={`${result.stars} de 3 estrellas`}>
                 {[1, 2, 3].map((i) => (
                   <span
@@ -504,7 +528,7 @@ export function App() {
 
   if (screen === "map") {
     return (
-      <div className="mx-auto h-dvh w-full max-w-4xl overflow-y-auto bg-[#fff6e9] px-4 pb-8 pt-safe text-[#1d2440]">
+      <div className="anim-screen mx-auto h-dvh w-full max-w-4xl overflow-y-auto bg-[#fff6e9] px-4 pb-8 pt-safe text-[#1d2440]">
           <header className="flex flex-wrap items-center justify-between gap-3 py-4">
             <div>
               <h1 className="text-2xl font-black">Mapa de los 50 paseos de Kira</h1>
@@ -616,7 +640,7 @@ export function App() {
 
   /* ----- menú principal ----- */
   return (
-    <div className="relative mx-auto h-dvh w-full max-w-4xl overflow-y-auto bg-[#fff6e9] text-[#1d2440]">
+    <div className="anim-screen relative mx-auto h-dvh w-full max-w-4xl overflow-y-auto bg-[#fff6e9] text-[#1d2440]">
         <div
           className="relative overflow-hidden px-5 pb-10 pt-safe"
           style={{ background: "linear-gradient(180deg,#35507a 0%,#7ec8f7 42%,#ffe3c2 78%,#fff6e9 100%)" }}
@@ -642,14 +666,14 @@ export function App() {
               <ellipse cx="380" cy="206" rx="10" ry="7" /><circle cx="368" cy="196" r="4" /><circle cx="378" cy="192" r="4" /><circle cx="388" cy="196" r="4" />
             </g>
           </svg>
-          <BoneIcon className="pointer-events-none absolute right-4 top-16 h-8 w-8 rotate-12 drop-shadow-lg" />
-          <BoneIcon className="pointer-events-none absolute left-4 top-28 h-6 w-6 -rotate-12 drop-shadow-lg" />
+          <BoneIcon className="anim-floaty pointer-events-none absolute right-4 top-16 h-8 w-8 rotate-12 drop-shadow-lg" />
+          <BoneIcon className="anim-floaty-late pointer-events-none absolute left-4 top-28 h-6 w-6 -rotate-12 drop-shadow-lg" />
 
           <div className="relative mx-auto max-w-xl pt-10 text-center">
             <img
               src={kiraPhoto}
               alt="Kira, la cachorra negra, marrón y blanca protagonista del juego"
-              className="mx-auto h-36 w-36 rounded-full border-4 border-white object-cover shadow-2xl sm:h-44 sm:w-44"
+              className="anim-floaty mx-auto h-36 w-36 rounded-full border-4 border-white object-cover shadow-2xl sm:h-44 sm:w-44"
             />
             <p className="mt-4 text-sm font-black uppercase tracking-[0.25em] text-white drop-shadow">Una cachorra valiente y</p>
             <h1 className="mt-1 text-5xl font-black leading-[1.02] text-white drop-shadow-md sm:text-6xl">
@@ -816,7 +840,7 @@ function OverlayCard({
 }) {
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#1d2440]/60 p-4 backdrop-blur-[2px]">
-      <div className="max-h-full w-full max-w-sm overflow-y-auto rounded-3xl bg-[#fff6e9] p-5 text-[#1d2440] shadow-2xl">
+      <div className="anim-pop relative max-h-full w-full max-w-sm overflow-y-auto rounded-3xl bg-[#fff6e9] p-5 text-[#1d2440] shadow-2xl">
         <h2 className="text-center text-2xl font-black leading-tight">{title}</h2>
         {subtitle && <p className="mt-1 text-center text-sm font-semibold text-[#6b7280]">{subtitle}</p>}
         <div className="mt-4 flex flex-col gap-2.5">{children}</div>
@@ -853,17 +877,63 @@ function overlap(ax: number, ay: number, aw: number, ah: number, bx: number, by:
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
+const MAX_PARTICLES = 280; // techo para cuidar el rendimiento en el A55
+
+function pushParticle(eng: Engine, p: Particle) {
+  if (eng.particles.length >= MAX_PARTICLES) eng.particles.splice(0, eng.particles.length - MAX_PARTICLES + 1);
+  eng.particles.push(p);
+}
+
 function burst(eng: Engine, x: number, y: number, color: string, n: number, speed = 160) {
   for (let i = 0; i < n; i++) {
     const ang = Math.random() * Math.PI * 2;
     const sp = speed * (0.35 + Math.random() * 0.85);
-    eng.particles.push({
+    const roll = Math.random();
+    pushParticle(eng, {
       x, y,
       vx: Math.cos(ang) * sp,
       vy: Math.sin(ang) * sp - 60,
       life: 0, maxLife: 0.45 + Math.random() * 0.45,
       size: 2 + Math.random() * 3.5,
       color, gravity: 520,
+      kind: roll < 0.3 ? "star" : roll < 0.62 ? "spark" : "dot",
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 14,
+    });
+  }
+}
+
+/** Anillo expansivo (recoger poder, aterrizar, entrar en una zona). */
+function ringBurst(eng: Engine, x: number, y: number, color: string, size = 12) {
+  pushParticle(eng, {
+    x, y, vx: 0, vy: 0, life: 0, maxLife: 0.42, size, color, gravity: 0,
+    kind: "ring", rot: 0, vr: 0,
+  });
+}
+
+/** Nubecita de polvo suave (correr, derrapar, aterrizar). */
+function dustPuff(eng: Engine, x: number, y: number, vx: number, color = "rgba(255,248,235,0.75)") {
+  pushParticle(eng, {
+    x, y, vx, vy: -14 - Math.random() * 26,
+    life: 0, maxLife: 0.5 + Math.random() * 0.35,
+    size: 4.5 + Math.random() * 5, color, gravity: -60,
+    kind: "dust", rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 2,
+  });
+}
+
+/** Confeti de celebración con rotación y balanceo. */
+function confettiBurst(eng: Engine, x: number, y: number, n: number) {
+  const colors = ["#ffb627", "#ff6b4a", "#37e0c8", "#ff8fab", "#7ec8f7", "#c6e265"];
+  for (let i = 0; i < n; i++) {
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
+    const sp = 190 + Math.random() * 260;
+    pushParticle(eng, {
+      x, y,
+      vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+      life: 0, maxLife: 1.1 + Math.random() * 0.9,
+      size: 3.4 + Math.random() * 3.4,
+      color: colors[i % colors.length] ?? "#ffb627", gravity: 430,
+      kind: Math.random() < 0.22 ? "heart" : "confetti",
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 18,
     });
   }
 }
@@ -885,6 +955,7 @@ function updateEngine(
   if (Math.abs(eng.squash) < 0.01) eng.squash = 0;
   eng.comboT -= dt;
   if (eng.comboT <= 0) eng.gemCombo = 0;
+  eng.zoneFlash = Math.max(0, eng.zoneFlash - dt * 1.5);
   eng.wingsT = Math.max(0, eng.wingsT - dt);
   eng.shieldT = Math.max(0, eng.shieldT - dt);
   eng.magnetT = Math.max(0, eng.magnetT - dt);
@@ -895,6 +966,8 @@ function updateEngine(
   const zoneIdx = data.zones.findIndex((z) => pcxNow >= z.x1 && pcxNow < z.x2);
   const newMode: Mode = zoneIdx >= 0 ? (data.zones[zoneIdx]?.kind ?? "normal") : "normal";
   if (newMode !== eng.mode) {
+    eng.zoneFlash = 1;
+    ringBurst(eng, pcxNow, eng.py + PH / 2, newMode === "flappy" ? "#bfefff" : newMode === "dash" ? "#ffe8a3" : "#ffffff", 16);
     if (newMode !== "normal") {
       const zone = data.zones[zoneIdx]!;
       eng.respawnX = zone.entryX - PW / 2;
@@ -978,11 +1051,42 @@ function updateEngine(
     }
   }
   if (eng.onGround && Math.abs(eng.vx) > 30) eng.runT += dt * Math.abs(eng.vx) / 26;
-  if (eng.speedT > 0 && Math.abs(eng.vx) > 200 && Math.random() < 0.55) {
-    eng.particles.push({
-      x: eng.px + PW / 2 - eng.face * 14, y: eng.py + PH - 6 - Math.random() * 16,
-      vx: -eng.face * 90, vy: 12, life: 0, maxLife: 0.32,
-      size: 2.6, color: "#ffe8a3", gravity: 0,
+  // derrape: cambiar de dirección a toda velocidad levanta polvo
+  const skidding =
+    eng.mode === "normal" && eng.onGround && Math.abs(eng.vx) > 150 &&
+    ((input.left && eng.vx > 0) || (input.right && eng.vx < 0));
+  eng.skid += ((skidding ? 1 : 0) - eng.skid) * Math.min(1, dt * 14);
+  eng.dustT -= dt;
+  if (eng.onGround && eng.dustT <= 0 && (skidding || Math.abs(eng.vx) > 235)) {
+    eng.dustT = skidding ? 0.045 : 0.11;
+    dustPuff(
+      eng,
+      eng.px + PW / 2 + Math.sign(eng.vx) * (skidding ? 12 : -12),
+      eng.py + PH - 2,
+      Math.sign(eng.vx) * (skidding ? 120 : -55),
+    );
+  }
+  if (eng.speedT > 0 && Math.abs(eng.vx) > 200 && Math.random() < 0.75) {
+    pushParticle(eng, {
+      x: eng.px + PW / 2 - eng.face * 14, y: eng.py + PH - 6 - Math.random() * 18,
+      vx: -eng.face * (150 + Math.random() * 90), vy: (Math.random() - 0.5) * 30,
+      life: 0, maxLife: 0.34,
+      size: 3 + Math.random() * 2, color: Math.random() < 0.5 ? "#ffe8a3" : "#ffb627",
+      gravity: 0, kind: "spark", rot: 0, vr: 0,
+    });
+  }
+  // destellos orbitando con escudo o imán activos
+  eng.sparkleT -= dt;
+  if (eng.sparkleT <= 0 && (eng.shieldT > 0 || eng.magnetT > 0)) {
+    eng.sparkleT = 0.14;
+    const ang = eng.time * 5.2;
+    const rad = eng.shieldT > 0 ? 30 : 40;
+    pushParticle(eng, {
+      x: eng.px + PW / 2 + Math.cos(ang) * rad,
+      y: eng.py + PH / 2 - 4 + Math.sin(ang) * rad * 0.82,
+      vx: 0, vy: -18, life: 0, maxLife: 0.45,
+      size: 3.4, color: eng.shieldT > 0 ? "#86efac" : "#fca5a5",
+      gravity: 0, kind: "star", rot: ang, vr: 6,
     });
   }
 
@@ -1003,6 +1107,14 @@ function updateEngine(
       eng.squash = -0.18;
       sfx.doubleJump();
       burst(eng, eng.px + PW / 2, eng.py + PH, "#bfefff", 5, 80);
+      for (let i = 0; i < 3; i++) {
+        pushParticle(eng, {
+          x: eng.px + PW / 2 - 10 + Math.random() * 8, y: eng.py + 12 + Math.random() * 10,
+          vx: -70 - Math.random() * 50, vy: 30 + Math.random() * 40,
+          life: 0, maxLife: 0.8, size: 3.6, color: "#ffffff", gravity: 90,
+          kind: "feather", rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 7,
+        });
+      }
     }
     eng.vy = Math.min(640, eng.vy + GRAVITY * 0.68 * dt);
     if (eng.py < TILE * 0.7) {
@@ -1037,10 +1149,10 @@ function updateEngine(
     if (eng.wingsT > 0 && input.jump && !eng.onGround && eng.vy > 155) {
       eng.vy = 155;
       if (Math.random() < 0.3) {
-        eng.particles.push({
+        pushParticle(eng, {
           x: eng.px + PW / 2 - eng.face * 12, y: eng.py + 8,
           vx: -eng.face * 40, vy: 26, life: 0, maxLife: 0.5,
-          size: 2.4, color: "#ffffff", gravity: 60,
+          size: 3.4, color: "#ffffff", gravity: 90, kind: "feather", rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 7,
         });
       }
     }
@@ -1063,6 +1175,7 @@ function updateEngine(
   /* mover en Y y resolver */
   const prevBottom = eng.py + PH;
   const wasGround = eng.onGround;
+  eng.fallVy = eng.vy;
   eng.py += eng.vy * dt;
   eng.onGround = false;
   eng.groundPlatform = null;
@@ -1098,8 +1211,13 @@ function updateEngine(
     }
   }
   if (eng.onGround && !wasGround) {
-    eng.squash = 0.24;
-    burst(eng, eng.px + PW / 2, eng.py + PH, "rgba(255,255,255,0.65)", 4, 60);
+    const hard = Math.min(1, Math.max(0, (eng.fallVy - 380) / 620));
+    eng.squash = 0.2 + hard * 0.22;
+    const n = 3 + Math.round(hard * 7);
+    for (let i = 0; i < n; i++) {
+      dustPuff(eng, eng.px + PW / 2 + (Math.random() - 0.5) * 26, eng.py + PH - 1, (Math.random() - 0.5) * (90 + hard * 170));
+    }
+    if (hard > 0.35) ringBurst(eng, eng.px + PW / 2, eng.py + PH - 2, "rgba(255,248,235,0.8)", 9 + hard * 8);
   }
 
   /* pelotas y trampolines */
@@ -1241,9 +1359,12 @@ function updateEngine(
   if (!eng.won && pcx > data.goalX - 6 && eng.py + PH > data.goalY - 150) {
     eng.won = true;
     sfx.win();
+    confettiBurst(eng, data.goalX + 22, data.goalY - 66, 90);
+    confettiBurst(eng, eng.px + PW / 2, eng.py - 8, 40);
     for (let i = 0; i < 5; i++) {
-      burst(eng, data.goalX + 20, data.goalY - 70 - i * 22, ["#ffb627", "#ff6b4a", "#37e0c8", "#ff8fab", "#bfefff"][i] ?? "#fff", 22, 240);
+      burst(eng, data.goalX + 20, data.goalY - 70 - i * 22, ["#ffb627", "#ff6b4a", "#37e0c8", "#ff8fab", "#bfefff"][i] ?? "#fff", 16, 240);
     }
+    ringBurst(eng, data.goalX + 22, data.goalY - 56, "#ffd166", 22);
     events.onWin();
     return;
   }
@@ -1251,8 +1372,19 @@ function updateEngine(
   /* partículas y textos */
   for (const p of eng.particles) {
     p.life += dt;
-    p.vy += p.gravity * dt;
-    p.x += p.vx * dt;
+    p.rot += p.vr * dt;
+    if (p.kind === "confetti" || p.kind === "feather" || p.kind === "heart") {
+      p.vx *= Math.pow(0.12, dt);
+      p.vy = Math.min(p.vy + p.gravity * dt, p.kind === "feather" ? 85 : 230);
+      p.x += (p.vx + Math.sin((p.life + p.rot) * 9) * 42) * dt;
+    } else if (p.kind === "dust") {
+      p.vx *= Math.pow(0.02, dt);
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+    } else {
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+    }
     p.y += p.vy * dt;
   }
   eng.particles = eng.particles.filter((p) => p.life < p.maxLife);
@@ -1351,7 +1483,8 @@ function collectPickup(eng: Engine, p: Pickup, sfx: Sfx) {
     eng.gemCombo += 1;
     eng.comboT = 1.1;
     sfx.gem(eng.gemCombo);
-    burst(eng, p.x, p.y, "#fff3d6", 6, 105);
+    burst(eng, p.x, p.y, "#fff3d6", 7, 115);
+    ringBurst(eng, p.x, p.y, "rgba(255,209,102,0.9)", 8);
   } else if (p.kind === "star") {
     eng.starsGot += 1;
     sfx.star();
@@ -1375,6 +1508,7 @@ function applyPower(
   sfx: Sfx,
 ) {
   sfx.power();
+  ringBurst(eng, x, y, kind === "wings" ? "#bfefff" : kind === "shield" ? "#86efac" : kind === "magnet" ? "#fca5a5" : "#ffe8a3", 15);
   if (kind === "wings") {
     eng.wingsT = 18;
     eng.floats.push({ x, y: y - 22, text: "¡Alas! Doble salto y planeo", life: 0, color: "#bfefff" });
@@ -1423,10 +1557,10 @@ function updateEnemy(e: Enemy, eng: Engine, dt: number) {
       const speed = 185 + eng.data.level * 1.6;
       e.vx += (Math.sign(dx) * speed - e.vx) * Math.min(1, dt * 4.5);
       if (Math.random() < 0.4) {
-        eng.particles.push({
+        pushParticle(eng, {
           x: e.x + e.w / 2, y: e.y + e.h - 2,
           vx: -Math.sign(dx) * 60, vy: -30, life: 0, maxLife: 0.4,
-          size: 3, color: "rgba(200,170,130,0.8)", gravity: 200,
+          size: 3, color: "rgba(200,170,130,0.8)", gravity: 200, kind: "dot", rot: 0, vr: 0,
         });
       }
     } else if (Math.abs(e.vx) > 60) {
@@ -1529,14 +1663,23 @@ function drawScene(ctx: CanvasRenderingContext2D, eng: Engine, w: number, h: num
   const dpr = ctx.canvas.width / w;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  /* cielo / pared del tema */
+  /* cielo / pared del tema: degradado con brillo de horizonte */
   const sky = ctx.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, pal.skyTop);
+  sky.addColorStop(0.55, pal.skyBottom);
   sky.addColorStop(1, pal.skyBottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
+  if (!data.theme.night) {
+    const horizon = ctx.createLinearGradient(0, h * 0.45, 0, h);
+    horizon.addColorStop(0, "rgba(255,240,200,0)");
+    horizon.addColorStop(1, "rgba(255,214,150,0.28)");
+    ctx.fillStyle = horizon;
+    ctx.fillRect(0, h * 0.45, w, h * 0.55);
+  }
 
   drawBackdrop(ctx, eng, w, h, pal, data.theme, eng.time);
+  drawAmbient(ctx, eng, w, h, data.theme, eng.time);
 
   /* mundo */
   const shakeX = eng.shake > 0 ? (Math.random() - 0.5) * eng.shake : 0;
@@ -1576,7 +1719,7 @@ function drawScene(ctx: CanvasRenderingContext2D, eng: Engine, w: number, h: num
   }
   for (const spring of data.springs) {
     if (spring.x < viewLeft || spring.x > viewRight) continue;
-    drawSpring(ctx, spring.x, spring.y, spring.anim, data.theme);
+    drawSpring(ctx, spring.x, spring.y, spring.anim, data.theme, t);
   }
   for (const cp of data.checkpoints) {
     if (cp.x < viewLeft || cp.x > viewRight) continue;
@@ -1593,14 +1736,65 @@ function drawScene(ctx: CanvasRenderingContext2D, eng: Engine, w: number, h: num
   }
   drawPlayer(ctx, eng, t);
 
-  /* partículas */
+  /* partículas con forma según su tipo */
   for (const p of eng.particles) {
-    const a = 1 - p.life / p.maxLife;
+    const a = Math.max(0, 1 - p.life / p.maxLife);
     ctx.globalAlpha = a;
     ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size * a + 0.6, 0, Math.PI * 2);
-    ctx.fill();
+    if (p.kind === "ring") {
+      const grow = p.life / p.maxLife;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 3 * (1 - grow) + 0.6;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, p.size + grow * 34, (p.size + grow * 34) * 0.72, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (p.kind === "star") {
+      starPath(ctx, p.x, p.y, p.size * (0.6 + a * 0.7), p.rot);
+      ctx.fill();
+    } else if (p.kind === "spark") {
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = Math.max(1.2, p.size * 0.55 * a);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - p.vx * 0.045, p.y - p.vy * 0.045);
+      ctx.stroke();
+      ctx.lineCap = "butt";
+    } else if (p.kind === "dust") {
+      const grow = 1 + (p.life / p.maxLife) * 1.7;
+      ctx.globalAlpha = a * 0.5;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, p.size * grow, p.size * grow * 0.62, p.rot, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === "confetti") {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.scale(1, Math.abs(Math.sin(p.life * 11 + p.rot)) * 0.8 + 0.2);
+      ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+      ctx.restore();
+    } else if (p.kind === "heart") {
+      heartPath(ctx, p.x, p.y, p.size * 0.8);
+      ctx.fill();
+    } else if (p.kind === "feather") {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size * 1.5, p.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(150,190,220,0.8)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-p.size * 1.5, 0);
+      ctx.lineTo(p.size * 1.5, 0);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * a + 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
 
@@ -1617,6 +1811,221 @@ function drawScene(ctx: CanvasRenderingContext2D, eng: Engine, w: number, h: num
   }
   ctx.globalAlpha = 1;
   ctx.restore();
+
+  drawForeground(ctx, eng, w, h, data.theme);
+
+  /* líneas de velocidad en carrera/vuelo y destello al cambiar de zona */
+  if (eng.mode !== "normal") {
+    ctx.strokeStyle = eng.mode === "dash" ? "rgba(255,232,163,0.35)" : "rgba(191,239,255,0.35)";
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 9; i++) {
+      const span = w + 220;
+      const lx = span - (((hash(i * 31) * span + eng.time * (eng.mode === "dash" ? 640 : 470)) % span) + span) % span;
+      const ly = hash(i * 47) * h;
+      const len = 34 + hash(i * 13) * 60;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx + len, ly);
+      ctx.stroke();
+    }
+    ctx.lineCap = "butt";
+  }
+  if (eng.zoneFlash > 0) {
+    const pxS = (eng.px + PW / 2 - eng.camX) * scale;
+    const pyS = (eng.py + PH / 2 - eng.camY) * scale;
+    const grow = 1 - eng.zoneFlash;
+    ctx.strokeStyle = eng.mode === "flappy"
+      ? `rgba(150,225,255,${eng.zoneFlash * 0.75})`
+      : eng.mode === "dash"
+        ? `rgba(255,214,120,${eng.zoneFlash * 0.75})`
+        : `rgba(255,255,255,${eng.zoneFlash * 0.6})`;
+    ctx.lineWidth = 4 * eng.zoneFlash + 1;
+    ctx.beginPath();
+    ctx.arc(pxS, pyS, 26 + grow * Math.max(w, h) * 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255,255,255,${eng.zoneFlash * eng.zoneFlash * 0.16})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  /* viñeta suave para dar profundidad (sin oscurecer los controles) */
+  const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.55, w / 2, h / 2, Math.max(w, h) * 0.78);
+  vig.addColorStop(0, "rgba(20,16,40,0)");
+  vig.addColorStop(1, "rgba(20,16,40,0.16)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
+}
+
+/** Sombra suave y difuminada bajo personajes y objetos. */
+function softShadow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, alpha = 0.26) {
+  const g = ctx.createRadialGradient(x, y, 1, x, y, rx);
+  g.addColorStop(0, `rgba(24,18,32,${alpha})`);
+  g.addColorStop(0.65, `rgba(24,18,32,${alpha * 0.45})`);
+  g.addColorStop(1, "rgba(24,18,32,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, rx * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * Ambiente animado según el tema: hojas, mariposas, burbujas, pétalos,
+ * motas de polvo, luciérnagas extra, espuma o confeti flotando.
+ * Posiciones deterministas (hash + tiempo): sin estado ni coste por frame.
+ */
+function drawAmbient(
+  ctx: CanvasRenderingContext2D,
+  eng: Engine,
+  w: number,
+  h: number,
+  theme: Theme,
+  t: number,
+) {
+  const bd = theme.backdrop;
+  const level = eng.data.level;
+  const kind: "leaves" | "bubbles" | "petals" | "motes" | "fireflies" | "confetti" | "foam" | "pollen" =
+    bd === "guarderia" || theme.motif === "bubble" ? "bubbles"
+    : bd === "rio" || bd === "playa" ? "foam"
+    : theme.night ? "fireflies"
+    : bd === "fiesta" || bd === "circo" ? "confetti"
+    : bd === "jardin" || bd === "campo" ? "petals"
+    : bd === "bosque" || bd === "parque" || bd === "patio" ? "leaves"
+    : bd === "interior" || bd === "cocina" || bd === "veterinario" || bd === "mercado" || bd === "calle" ? "motes"
+    : "pollen";
+  const N = kind === "motes" ? 22 : 26;
+  const spanX = w + 120;
+  for (let i = 0; i < N; i++) {
+    const seed = i * 37 + level * 11;
+    const speed = 14 + hash(seed) * 26;
+    const drift = kind === "bubbles" || kind === "foam" ? -speed * 0.7 : speed;
+    const x = (((hash(seed + 1) * spanX - eng.camX * 0.32 + Math.sin(t * 0.9 + i * 1.7) * 16) % spanX) + spanX) % spanX - 60;
+    const y = (((hash(seed + 2) * (h + 80) + t * drift) % (h + 80)) + h + 80) % (h + 80) - 40;
+    const sz = 2.4 + hash(seed + 3) * 4.6;
+    if (kind === "leaves" || kind === "petals") {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(t * (0.8 + hash(seed) * 1.4) + i);
+      ctx.fillStyle = kind === "leaves"
+        ? ["rgba(88,168,92,0.75)", "rgba(126,196,106,0.7)", "rgba(240,180,84,0.65)"][i % 3] ?? "rgba(88,168,92,0.75)"
+        : ["rgba(255,168,196,0.8)", "rgba(255,209,102,0.75)", "rgba(255,255,255,0.8)"][i % 3] ?? "rgba(255,168,196,0.8)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sz * 1.25, sz * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (kind === "bubbles" || kind === "foam") {
+      ctx.fillStyle = "rgba(220,245,255,0.4)";
+      ctx.beginPath(); ctx.arc(x, y, sz * 1.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath(); ctx.arc(x - sz * 0.45, y - sz * 0.45, sz * 0.34, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === "fireflies") {
+      const tw = 0.3 + 0.7 * Math.abs(Math.sin(t * 1.8 + i * 2.3));
+      ctx.globalAlpha = tw;
+      const g = ctx.createRadialGradient(x, y, 0.5, x, y, sz * 3.4);
+      g.addColorStop(0, "rgba(240,255,170,0.95)");
+      g.addColorStop(1, "rgba(240,255,170,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, sz * 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (kind === "confetti") {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(t * 2.2 + i * 1.3);
+      ctx.fillStyle = ["rgba(255,93,143,0.75)", "rgba(255,182,39,0.75)", "rgba(25,184,166,0.7)", "rgba(126,200,247,0.75)"][i % 4] ?? "rgba(255,182,39,0.75)";
+      ctx.fillRect(-sz / 2, -sz / 3.4, sz, sz * 0.6);
+      ctx.restore();
+    } else {
+      // motas de polvo / polen brillando a la luz
+      ctx.globalAlpha = 0.25 + 0.45 * Math.abs(Math.sin(t * 1.3 + i * 1.9));
+      ctx.fillStyle = kind === "motes" ? "rgba(255,240,210,0.9)" : "rgba(255,236,170,0.95)";
+      ctx.beginPath(); ctx.arc(x, y, sz * 0.42, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  // mariposas extra en lugares verdes de día
+  if ((bd === "parque" || bd === "campo" || bd === "patio") && !theme.night) {
+    for (let i = 0; i < 4; i++) {
+      const span = w + 160;
+      const bx = (((hash(i * 19 + level) * span - eng.camX * 0.55 + Math.sin(t * 1.1 + i * 2) * 30) % span) + span) % span - 80;
+      const by = h * 0.45 + hash(i * 23) * h * 0.28 + Math.sin(t * 2.7 + i * 2.4) * 10;
+      const flap = Math.abs(Math.sin(t * 11 + i * 1.7)) * 0.75 + 0.25;
+      ctx.fillStyle = ["rgba(255,143,171,0.9)", "rgba(126,200,247,0.9)", "rgba(255,182,39,0.9)", "rgba(179,136,255,0.9)"][i % 4] ?? "#ff8fab";
+      ctx.beginPath();
+      ctx.ellipse(bx - 7 * flap, by, 8 * flap, 5.4, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(bx + 7 * flap, by, 8 * flap, 5.4, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(60,40,60,0.9)";
+      ctx.beginPath(); ctx.ellipse(bx, by + 1, 1.8, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // pajaritos lejanos en exteriores de día
+  if (!theme.night && (bd === "parque" || bd === "playa" || bd === "campo" || bd === "rio" || bd === "montana" || bd === "calle")) {
+    ctx.strokeStyle = "rgba(50,60,90,0.55)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 5; i++) {
+      const span = w + 240;
+      const bx = (((hash(i * 41 + level) * span + t * (22 + i * 5) - eng.camX * 0.08) % span) + span) % span - 120;
+      const by = h * (0.12 + hash(i * 29) * 0.18) + Math.sin(t * 2 + i * 2.6) * 5;
+      const flap = Math.sin(t * 7 + i * 2.1) * 3.4;
+      ctx.beginPath();
+      ctx.moveTo(bx - 8, by + flap);
+      ctx.quadraticCurveTo(bx - 3, by - 3, bx, by);
+      ctx.quadraticCurveTo(bx + 3, by - 3, bx + 8, by + flap);
+      ctx.stroke();
+    }
+    ctx.lineCap = "butt";
+  }
+}
+
+/** Primer plano con parallax rápido: hierba, hojas o espuma desenfocada abajo. */
+function drawForeground(
+  ctx: CanvasRenderingContext2D,
+  eng: Engine,
+  w: number,
+  h: number,
+  theme: Theme,
+) {
+  const bd = theme.backdrop;
+  const off = eng.camX * 1.28;
+  const spacing = 54;
+  const base = Math.floor(off / spacing);
+  const indoor = bd === "interior" || bd === "cocina" || bd === "guarderia" || bd === "veterinario";
+  for (let i = -1; i < w / spacing + 2; i++) {
+    const x = i * spacing - (off % spacing);
+    const idx = base + i;
+    const hh = 16 + hash(idx * 7 + eng.data.level) * 26;
+    if (indoor) {
+      // borde inferior suave tipo alfombra desenfocada
+      ctx.fillStyle = "rgba(40,30,60,0.10)";
+      ctx.beginPath();
+      ctx.ellipse(x + spacing / 2, h + 8, spacing * 0.72, hh * 0.55, 0, Math.PI, 0);
+      ctx.fill();
+    } else if (bd === "playa" || bd === "rio") {
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.beginPath();
+      ctx.ellipse(x + spacing / 2, h + 6, spacing * 0.66, hh * 0.5, 0, Math.PI, 0);
+      ctx.fill();
+    } else if (bd === "nieve" || bd === "montana") {
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.beginPath();
+      ctx.ellipse(x + spacing / 2, h + 8, spacing * 0.7, hh * 0.55, 0, Math.PI, 0);
+      ctx.fill();
+    } else {
+      // briznas de hierba / hojas en primer plano
+      ctx.strokeStyle = theme.night ? "rgba(24,34,44,0.4)" : "rgba(28,92,58,0.32)";
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = "round";
+      for (let b = 0; b < 3; b++) {
+        const bx = x + 10 + b * 17 + hash(idx * 3 + b) * 8;
+        const sway = Math.sin(eng.time * 1.8 + idx + b) * 4;
+        ctx.beginPath();
+        ctx.moveTo(bx, h + 2);
+        ctx.quadraticCurveTo(bx + sway * 0.4, h - hh * 0.6, bx + sway + (b - 1) * 7, h - hh);
+        ctx.stroke();
+      }
+      ctx.lineCap = "butt";
+    }
+  }
 }
 
 function drawPaw(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
@@ -2583,6 +2992,16 @@ function drawGround(ctx: CanvasRenderingContext2D, s: Solid, pal: (typeof WORLDS
       drawPaw(ctx, tx + 14, s.y - 1, 5, "rgba(90,80,70,0.35)");
     }
   }
+  // volumen: laterales en sombra y sombra proyectada bajo el borde
+  const sideShade = ctx.createLinearGradient(s.x, 0, s.x + s.w, 0);
+  sideShade.addColorStop(0, "rgba(0,0,0,0.20)");
+  sideShade.addColorStop(0.06, "rgba(0,0,0,0)");
+  sideShade.addColorStop(0.94, "rgba(0,0,0,0)");
+  sideShade.addColorStop(1, "rgba(0,0,0,0.20)");
+  ctx.fillStyle = sideShade;
+  ctx.fillRect(s.x, s.y + 8, s.w, Math.min(s.h, 200));
+  ctx.fillStyle = "rgba(0,0,0,0.16)";
+  ctx.fillRect(s.x, s.y + 14, s.w, 5);
   // borde superior: césped, arena, acera o alfombra
   ctx.fillStyle = pal.grass;
   roundRect(ctx, s.x - 1, s.y - 3, s.w + 2, 17, 7);
@@ -2590,6 +3009,12 @@ function drawGround(ctx: CanvasRenderingContext2D, s: Solid, pal: (typeof WORLDS
   ctx.fillStyle = "rgba(255,255,255,0.28)";
   roundRect(ctx, s.x - 1, s.y - 3, s.w + 2, 6, 3);
   ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.14)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(s.x - 1, s.y + 13.5);
+  ctx.lineTo(s.x + s.w + 1, s.y + 13.5);
+  ctx.stroke();
   if (gk === "sidewalk" || gk === "tiles") {
     // juntas de las losas
     ctx.strokeStyle = "rgba(90,90,90,0.4)";
@@ -2613,6 +3038,7 @@ function drawPillarObstacle(ctx: CanvasRenderingContext2D, s: Solid, pal: (typeo
   const pk = theme.pillar;
   const cx = s.x + s.w / 2;
   const baseY = s.y + s.h;
+  softShadow(ctx, cx, baseY + 2, s.w * 0.72, 0.3);
   if (pk === "pot" || pk === "plant") {
     // maceta de terracota con plantita
     ctx.fillStyle = "#b85c38";
@@ -2849,6 +3275,16 @@ function drawBlock(ctx: CanvasRenderingContext2D, s: Solid, t: number) {
   if (s.bumpT && s.bumpT > 0) s.bumpT = Math.max(0, s.bumpT - 0.06);
   const lift = s.bumpT ? Math.sin(s.bumpT * Math.PI) * -7 : 0;
   const y = s.y + lift;
+  softShadow(ctx, s.x + TILE / 2 + 3, s.y + TILE + 7, TILE * 0.52, 0.22);
+  if (!s.used) {
+    const glow = ctx.createRadialGradient(s.x + TILE / 2, y + TILE / 2, 2, s.x + TILE / 2, y + TILE / 2, 34);
+    glow.addColorStop(0, `rgba(255,209,102,${0.32 + Math.sin(t * 4 + s.x) * 0.12})`);
+    glow.addColorStop(1, "rgba(255,209,102,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(s.x + TILE / 2, y + TILE / 2, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // caja de juguetes con huellita
   ctx.fillStyle = s.used ? "#8a7a68" : "#d99a55";
   roundRect(ctx, s.x + 1, y + 1, TILE - 2, TILE - 2, 6);
@@ -2883,10 +3319,7 @@ function drawPlatform(ctx: CanvasRenderingContext2D, p: Platform, pal: (typeof W
 
 function drawPlatformBody(ctx: CanvasRenderingContext2D, p: Platform, pal: (typeof WORLDS)[number], t: number, theme: Theme) {
   const pk = theme.platform;
-  ctx.fillStyle = "rgba(0,0,0,0.13)";
-  ctx.beginPath();
-  ctx.ellipse(p.x + p.w / 2, p.y + 26, p.w * 0.42, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
+  softShadow(ctx, p.x + p.w / 2, p.y + 30, p.w * 0.46, 0.24);
   if (pk === "plank") {
     // tabla / banco / banco del jardín
     ctx.fillStyle = "#a96f2e";
@@ -3026,6 +3459,13 @@ function drawPlatformBody(ctx: CanvasRenderingContext2D, p: Platform, pal: (type
     ctx.fill();
     drawPaw(ctx, p.x + p.w / 2, p.y + 2, 5.5, "rgba(255,255,255,0.8)");
   }
+  // luz cenital y sombra inferior: volumen en cualquier plataforma
+  ctx.fillStyle = "rgba(255,255,255,0.30)";
+  roundRect(ctx, p.x - 1, p.y - 4, p.w + 2, 4, 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,0.16)";
+  roundRect(ctx, p.x, p.y + 11, p.w, 4.5, 2);
+  ctx.fill();
   if (p.kind === "crumble") {
     ctx.strokeStyle = "rgba(90,60,30,0.75)";
     ctx.lineWidth = 1.6;
@@ -3110,10 +3550,19 @@ function drawSpikes(ctx: CanvasRenderingContext2D, spike: { x: number; y: number
 }
 
 /** Saltarín de cada lugar: pelota, trampolín, flotador, neumático o cojín. */
-function drawSpring(ctx: CanvasRenderingContext2D, x: number, groundY: number, anim: number, theme: Theme) {
+function drawSpring(ctx: CanvasRenderingContext2D, x: number, groundY: number, anim: number, theme: Theme, t = 0) {
   const sk = theme.spring;
-  const squash = 1 - anim * 0.45;
+  const idle = anim > 0 ? 0 : Math.sin(t * 3.2 + x * 0.05) * 0.035;
+  const squash = 1 - anim * 0.45 + idle;
   const cx = x + 16;
+  softShadow(ctx, cx, groundY + 2, 21, 0.28);
+  if (anim > 0.25) {
+    ctx.strokeStyle = `rgba(255,143,171,${anim * 0.7})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY - 4, 22 + (1 - anim) * 20, 7 + (1 - anim) * 7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   if (sk === "trampoline") {
     // trampolín de agility
     ctx.strokeStyle = "#334155";
@@ -3218,6 +3667,7 @@ function drawSpring(ctx: CanvasRenderingContext2D, x: number, groundY: number, a
 
 /** Punto de control: bebedero con banderita de hueso. */
 function drawCheckpoint(ctx: CanvasRenderingContext2D, x: number, groundY: number, active: boolean, t: number) {
+  softShadow(ctx, x, groundY + 2, 22, 0.28);
   ctx.strokeStyle = "#7a4a2b";
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -3260,11 +3710,24 @@ function drawCheckpoint(ctx: CanvasRenderingContext2D, x: number, groundY: numbe
   ctx.ellipse(x, groundY - 11, 17, 4.2, 0, 0, Math.PI * 2);
   ctx.fill();
   if (active) {
-    ctx.fillStyle = "rgba(255,255,255,0.9)";
-    const spark = Math.sin(t * 6) * 4;
-    ctx.beginPath();
-    ctx.arc(x + spark, groundY - 13, 2, 0, Math.PI * 2);
-    ctx.fill();
+    // onditas en el agua y gotitas que saltan
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 2; i++) {
+      const ph = (t * 0.9 + i * 0.5) % 1;
+      ctx.globalAlpha = 1 - ph;
+      ctx.beginPath();
+      ctx.ellipse(x, groundY - 11, 4 + ph * 12, 1.2 + ph * 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(190,235,255,0.95)";
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 1.6 + i * 0.33) % 1;
+      ctx.beginPath();
+      ctx.arc(x + Math.sin(i * 2.4) * 8, groundY - 13 - Math.sin(ph * Math.PI) * 11, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
@@ -3341,7 +3804,38 @@ function drawGoal(ctx: CanvasRenderingContext2D, goalX: number, groundY: number,
   ctx.beginPath();
   ctx.ellipse(cx, groundY - 7, 11, 4.5, 0, 0, Math.PI * 2);
   ctx.fill();
+  softShadow(ctx, cx, groundY + 3, 46, 0.3);
   drawPaw(ctx, cx, groundY - 66, 7, "rgba(255,246,233,0.9)");
+  // guirnalda de banderitas sobre la puerta
+  ctx.strokeStyle = "rgba(90,55,20,0.65)";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(goalX - 10, groundY - 70);
+  ctx.quadraticCurveTo(cx, groundY - 58, goalX + 56, groundY - 70);
+  ctx.stroke();
+  for (let i = 0; i < 5; i++) {
+    const fx = goalX - 4 + i * 13;
+    const fy = groundY - 68 + Math.sin((i / 4) * Math.PI) * 7;
+    ctx.fillStyle = ["#ff5d8f", "#ffb627", "#19b8a6", "#7ec8f7", "#ff6b4a"][i] ?? "#ffb627";
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.lineTo(fx + 10, fy + 1);
+    ctx.lineTo(fx + 5, fy + 11 + Math.sin(t * 5 + i * 1.6) * 1.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // lucecitas del tejado parpadeando
+  for (let i = 0; i < 7; i++) {
+    const lx = goalX - 12 + i * 12.5;
+    const ly = groundY - 76 - Math.sin((i / 6) * Math.PI) * 30;
+    const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 3.4 + i * 1.9));
+    ctx.globalAlpha = tw;
+    ctx.fillStyle = ["#ffd166", "#ff8fab", "#7fd4c1"][i % 3] ?? "#ffd166";
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   // estrella sobre el tejado
   const bob = Math.sin(t * 2.6) * 4;
   ctx.fillStyle = "#ffb627";
@@ -3366,9 +3860,29 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, t: number) {
   const bob = Math.sin(t * 3 + p.phase) * 3.5;
   const y = p.y + bob;
   if (p.kind === "gem") {
-    // Huesito coleccionable de Kira.
+    // Huesito coleccionable de Kira, con halo cálido y destello.
+    const halo = ctx.createRadialGradient(p.x, y, 1, p.x, y, 21);
+    halo.addColorStop(0, `rgba(255,224,150,${0.5 + Math.sin(t * 4 + p.phase) * 0.16})`);
+    halo.addColorStop(1, "rgba(255,224,150,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(p.x, y, 21, 0, Math.PI * 2);
+    ctx.fill();
+    softShadow(ctx, p.x, p.y + 17, 10, 0.16);
     const squeeze = Math.abs(Math.cos(t * 3.4 + p.phase)) * 0.45 + 0.55;
     drawBone(ctx, p.x, y, squeeze, Math.PI / 4 + Math.sin(t * 2.6 + p.phase) * 0.22);
+    const tw = Math.abs(Math.sin(t * 3.1 + p.phase * 2));
+    if (tw > 0.72) {
+      ctx.strokeStyle = `rgba(255,255,255,${(tw - 0.72) * 3})`;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+      const sx = p.x + 10, sy = y - 9, r = 4.5 * tw;
+      ctx.beginPath();
+      ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy);
+      ctx.moveTo(sx, sy - r); ctx.lineTo(sx, sy + r);
+      ctx.stroke();
+      ctx.lineCap = "butt";
+    }
   } else if (p.kind === "star") {
     const glow = ctx.createRadialGradient(p.x, y, 2, p.x, y, 34);
     glow.addColorStop(0, "rgba(255,182,39,0.65)");
@@ -3414,13 +3928,28 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, t: number) {
       magnet: "rgba(255,190,190,0.5)",
       speed: "rgba(255,232,163,0.55)",
     };
+    softShadow(ctx, p.x, p.y + 21, 13, 0.18);
+    const pulse = 1 + Math.sin(t * 4.2 + p.phase) * 0.07;
     ctx.fillStyle = bubble[p.kind] ?? "rgba(255,255,255,0.4)";
     ctx.beginPath();
-    ctx.arc(p.x, y, 17, 0, Math.PI * 2);
+    ctx.arc(p.x, y, 17 * pulse, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.9)";
     ctx.lineWidth = 2;
     ctx.stroke();
+    // anillo de destellos girando alrededor de la burbuja
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([5, 7]);
+    ctx.lineDashOffset = -t * 26;
+    ctx.beginPath();
+    ctx.arc(p.x, y, 21.5 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath();
+    ctx.ellipse(p.x - 7, y - 8, 5, 3.2, -0.6, 0, Math.PI * 2);
+    ctx.fill();
     if (p.kind === "wings") {
       drawWing(ctx, p.x - 2, y + 3, 1, t);
       drawWing(ctx, p.x + 2, y + 3, -1, t);
@@ -3616,6 +4145,16 @@ function drawPipe(
         drawBone(ctx, x + w / 2 + 13, ry - 14, 0.8, Math.PI / 4);
       }
     }
+    // volumen: luz a la izquierda, sombra a la derecha y junto al hueco
+    const vol = ctx.createLinearGradient(x, 0, x + w, 0);
+    vol.addColorStop(0, "rgba(255,255,255,0.20)");
+    vol.addColorStop(0.35, "rgba(255,255,255,0)");
+    vol.addColorStop(1, "rgba(0,0,0,0.22)");
+    ctx.fillStyle = vol;
+    ctx.fillRect(x, py, w, ph);
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    if (capAtBottom) ctx.fillRect(x, gapTop - 26, w, 10);
+    else ctx.fillRect(x, gapBottom + 16, w, 10);
     ctx.restore();
     // borde del hueco, bien visible y temático
     const capY = capAtBottom ? gapTop - 16 : gapBottom;
@@ -3846,24 +4385,34 @@ function drawHazard(ctx: CanvasRenderingContext2D, hz: Hazard, t: number, theme:
   ctx.restore();
 }
 
-function drawWing(ctx: CanvasRenderingContext2D, x: number, y: number, dir: number, t: number) {
-  const flap = Math.sin(t * 14) * 0.35;
+function drawWing(ctx: CanvasRenderingContext2D, x: number, y: number, dir: number, t: number, big = false) {
+  const flap = Math.sin(t * (big ? 17 : 14)) * (big ? 0.5 : 0.35);
+  const sc = big ? 1.35 : 1;
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(dir, 1);
+  ctx.scale(dir * sc, sc);
   ctx.rotate(-0.5 + flap);
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(14, -13, 24, -11);
-  ctx.quadraticCurveTo(15, -4, 17, 1);
-  ctx.quadraticCurveTo(9, -1, 10, 5);
-  ctx.quadraticCurveTo(4, 3, 0, 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "rgba(120,170,210,0.7)";
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
+  // plumas en tres capas, de atrás hacia adelante
+  const layers: Array<[string, number]> = [["#cfe9f7", 1], ["#eaf7ff", 0.8], ["#ffffff", 0.58]];
+  for (const [color, k] of layers) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(14 * k, -15 * k, 26 * k, -12 * k);
+    ctx.quadraticCurveTo(17 * k, -5 * k, 19 * k, 1 * k);
+    ctx.quadraticCurveTo(10 * k, -1 * k, 11 * k, 5 * k);
+    ctx.quadraticCurveTo(4 * k, 3 * k, 0, 4 * k);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(120,170,210,0.65)";
+  ctx.lineWidth = 1.3;
+  for (const k of [0.42, 0.68, 0.94]) {
+    ctx.beginPath();
+    ctx.moveTo(2, 1);
+    ctx.quadraticCurveTo(12 * k, -8 * k, 23 * k, -10 * k);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -3871,6 +4420,8 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, t: number, theme: Th
   const crit = theme.critters;
   const cx = e.x + e.w / 2;
   const dir = e.vx >= 0 ? 1 : -1;
+  const flyingE = e.type === "flyer" || e.type === "swooper";
+  softShadow(ctx, cx, e.y + e.h + (flyingE ? 26 : 3), e.w * (flyingE ? 0.42 : 0.58), flyingE ? 0.16 : 0.28);
   ctx.save();
   ctx.translate(cx, e.y + e.h);
   ctx.scale(dir, 1);
@@ -4472,38 +5023,83 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, t: number, theme: Th
 function drawPlayer(ctx: CanvasRenderingContext2D, eng: Engine, t: number) {
   // Kira: cachorra delgada negra/marrón/blanca, orejas caídas, mancha negra
   // en el hocico, pecho blanco y patitas blancas, como en la foto de Muse.
+  // Animada por estados: reposo, correr, derrapar, saltar, caer y aletear.
   if (eng.invuln > 0 && Math.floor(t * 14) % 2 === 0 && !eng.won) {
     ctx.globalAlpha = 0.35;
   }
   const cx = eng.px + PW / 2;
   const feetY = eng.py + PH;
-  const running = (eng.onGround && Math.abs(eng.vx) > 40) || eng.mode === "dash";
   const flying = eng.mode === "flappy";
-  const bob = running && eng.onGround ? Math.abs(Math.sin(eng.runT * 2.4)) * 2.6 : 0;
+  const running = (eng.onGround && Math.abs(eng.vx) > 40) || eng.mode === "dash";
+  const airborne = !eng.onGround && !flying;
+  const rising = airborne && eng.vy < -60;
+  const falling = airborne && eng.vy >= -60;
+  const skidding = eng.skid > 0.35 && eng.onGround;
+  const idle = !running && !airborne && !flying;
+  const speedK = Math.min(1, Math.abs(eng.vx) / 430);
+  const breathe = idle ? Math.sin(t * 2.6) * 0.018 : 0;
+  const bob = running && eng.onGround ? Math.abs(Math.sin(eng.runT * 2.4)) * (2.2 + speedK * 1.6) : 0;
+  const lean = skidding
+    ? -0.22 * eng.skid
+    : running && eng.onGround
+      ? 0.05 + speedK * 0.09
+      : 0;
   const tilt = flying
     ? Math.max(-0.42, Math.min(0.55, eng.vy / 900))
-    : !eng.onGround
+    : airborne
       ? Math.max(-0.16, Math.min(0.3, eng.vy / 2600))
-      : 0;
+      : lean;
 
-  // burbuja del escudo
+  /* sombra proyectada sobre el suelo/plataforma más cercano debajo */
+  {
+    let groundBelow: number | null = null;
+    for (const sol of eng.data.solids) {
+      if (cx < sol.x - 4 || cx > sol.x + sol.w + 4) continue;
+      if (sol.y >= feetY - 6 && (groundBelow === null || sol.y < groundBelow)) groundBelow = sol.y;
+    }
+    for (const pl of eng.data.platforms) {
+      if (cx < pl.x - 4 || cx > pl.x + pl.w + 4) continue;
+      if (pl.y >= feetY - 6 && (groundBelow === null || pl.y < groundBelow)) groundBelow = pl.y;
+    }
+    if (groundBelow !== null) {
+      const dist = Math.max(0, groundBelow - feetY);
+      const k = Math.max(0.25, 1 - dist / 340);
+      softShadow(ctx, cx, groundBelow + 4, 24 * k + 6, 0.34 * k);
+    }
+  }
+
+  // burbuja del escudo con brillo girando
   if (eng.shieldT > 0) {
     const pulse = 1 + Math.sin(t * 6) * 0.05;
-    ctx.fillStyle = "rgba(134,239,172,0.2)";
+    const g = ctx.createRadialGradient(cx - 9, eng.py + PH / 2 - 13, 3, cx, eng.py + PH / 2 - 4, 32 * pulse);
+    g.addColorStop(0, "rgba(220,255,230,0.4)");
+    g.addColorStop(0.7, "rgba(134,239,172,0.16)");
+    g.addColorStop(1, "rgba(134,239,172,0.05)");
+    ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(cx, eng.py + PH / 2 - 4, 31 * pulse, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "rgba(74,222,128,0.85)";
     ctx.lineWidth = 2.4;
     ctx.stroke();
-  }
-  // anillo del imán
-  if (eng.magnetT > 0) {
-    ctx.strokeStyle = `rgba(248,113,113,${0.35 + Math.sin(t * 7) * 0.18})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,255,255,0.8)";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.arc(cx, eng.py + PH / 2 - 4, 40 + Math.sin(t * 7) * 4, 0, Math.PI * 2);
+    ctx.arc(cx, eng.py + PH / 2 - 4, 27 * pulse, t * 2.4, t * 2.4 + 1.1);
     ctx.stroke();
+    ctx.lineCap = "butt";
+  }
+  // anillos del imán atrayendo huesitos
+  if (eng.magnetT > 0) {
+    for (let i = 0; i < 2; i++) {
+      const ph = (t * 1.4 + i * 0.5) % 1;
+      ctx.strokeStyle = `rgba(248,113,113,${(1 - ph) * 0.55})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, eng.py + PH / 2 - 4, 46 - ph * 20, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   ctx.save();
@@ -4511,62 +5107,135 @@ function drawPlayer(ctx: CanvasRenderingContext2D, eng: Engine, t: number) {
   ctx.scale(eng.face, 1);
   ctx.rotate(tilt);
   const sq = eng.squash;
-  ctx.scale(1 + sq * 0.5, 1 - sq);
+  ctx.scale(1 + sq * 0.5, 1 - sq + breathe);
 
-  // alas de poder (también al volar en la zona Flappy)
+  // alas de poder (grandes al volar en la zona Flappy)
   if (eng.wingsT > 0 || flying) {
-    drawWing(ctx, -5, -21, -1, t);
+    drawWing(ctx, -5, -21, -1, t, flying);
   }
 
-  // cola negra con punta marrón, siempre moviéndose
-  const wag = Math.sin(t * (running ? 16 : 8)) * 0.34;
+  // cola curvada con punta marrón: se mueve según el estado
+  const wagSpeed = flying ? 18 : running ? 15 : idle ? 7 : 10;
+  const wagAmp = idle ? 0.42 : 0.3;
+  const wag = Math.sin(t * wagSpeed) * wagAmp;
   ctx.save();
-  ctx.translate(-15, -17);
-  ctx.rotate(-0.65 + wag);
-  ctx.fillStyle = "#23202a";
+  ctx.translate(-15, -18);
+  ctx.rotate(-0.5 + wag + (falling ? 0.35 : rising ? -0.25 : 0));
+  ctx.strokeStyle = "#23202a";
+  ctx.lineWidth = 6.4;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.ellipse(-8, 0, 10, 3.6, 0.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#c98a4b";
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-11, -3 + wag * 7, -18, -9 + wag * 11);
+  ctx.stroke();
+  ctx.strokeStyle = "#c98a4b";
+  ctx.lineWidth = 5.4;
   ctx.beginPath();
-  ctx.ellipse(-16, 2, 4.4, 3, 0.25, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(-15.5, -7.4 + wag * 10);
+  ctx.quadraticCurveTo(-17.4, -8.6 + wag * 11, -18.6, -9.6 + wag * 11.5);
+  ctx.stroke();
+  ctx.lineCap = "butt";
   ctx.restore();
 
-  // patas: negras/marrón con patitas blancas
-  const legSwing = running ? Math.sin(eng.runT * 2.4) * 8 : 0;
-  const legs: Array<[number, number, string]> = flying
-    ? [[-11, 3, "#17141d"], [8, 5, "#17141d"], [-6, 1, "#23202a"], [12, 2, "#23202a"]]
-    : !eng.onGround
-      ? [[-11, 4, "#17141d"], [9, 6, "#17141d"], [-5, 2, "#23202a"], [13, 3, "#23202a"]]
-      : [
-          [-11 - legSwing, 0, "#17141d"],
-          [9 + legSwing, 0, "#17141d"],
-          [-5 + legSwing, 0, "#23202a"],
-          [13 - legSwing, 0, "#23202a"],
-        ];
-  for (const [lx, lift, color] of legs) {
-    ctx.fillStyle = color;
-    roundRect(ctx, lx - 3, -11 - lift, 6.4, 10, 3);
-    ctx.fill();
-    // tramo marrón y patita blanca
-    ctx.fillStyle = "#c98a4b";
-    roundRect(ctx, lx - 3, -5.4 - lift, 6.4, 3.4, 1.6);
-    ctx.fill();
+  /* patitas articuladas (cadera -> rodilla -> patita blanca) por estado */
+  const phase = eng.runT * 2.4;
+  type LegPose = { hipX: number; footX: number; footY: number; front: boolean; far: boolean };
+  const runLeg = (hipX: number, ph: number, front: boolean, far: boolean): LegPose => {
+    const swing = Math.sin(phase + ph);
+    const lift = Math.max(0, Math.cos(phase + ph)) * (5 + speedK * 4);
+    return { hipX, footX: hipX + swing * (8 + speedK * 4), footY: -lift, front, far };
+  };
+  let legs: LegPose[];
+  if (flying) {
+    const trail = Math.sin(t * 9) * 2.2;
+    legs = [
+      { hipX: -10, footX: -19, footY: -3 + trail, front: false, far: true },
+      { hipX: 9, footX: 3, footY: -5 - trail, front: true, far: true },
+      { hipX: -6, footX: -16, footY: -1 - trail, front: false, far: false },
+      { hipX: 12, footX: 6, footY: -3 + trail, front: true, far: false },
+    ];
+  } else if (rising) {
+    legs = [
+      { hipX: -10, footX: -16, footY: -2, front: false, far: true },
+      { hipX: 9, footX: 15, footY: -7, front: true, far: true },
+      { hipX: -6, footX: -13, footY: 0, front: false, far: false },
+      { hipX: 12, footX: 18, footY: -5, front: true, far: false },
+    ];
+  } else if (falling) {
+    const paddle = Math.sin(t * 13) * 3;
+    legs = [
+      { hipX: -10, footX: -15, footY: -6 + paddle, front: false, far: true },
+      { hipX: 9, footX: 16, footY: -4 - paddle, front: true, far: true },
+      { hipX: -6, footX: -12, footY: -4 - paddle, front: false, far: false },
+      { hipX: 12, footX: 19, footY: -6 + paddle, front: true, far: false },
+    ];
+  } else if (skidding) {
+    legs = [
+      { hipX: -10, footX: -4, footY: 0, front: false, far: true },
+      { hipX: 9, footX: 19, footY: 0, front: true, far: true },
+      { hipX: -6, footX: 0, footY: 0, front: false, far: false },
+      { hipX: 12, footX: 22, footY: 0, front: true, far: false },
+    ];
+  } else if (running) {
+    // pares diagonales: delantera cercana con trasera lejana
+    legs = [
+      runLeg(-10, Math.PI, false, true),
+      runLeg(9, 0, true, true),
+      runLeg(-6, 0, false, false),
+      runLeg(12, Math.PI, true, false),
+    ];
+  } else {
+    const shift = Math.sin(t * 1.4) * 0.8;
+    legs = [
+      { hipX: -10, footX: -11, footY: 0, front: false, far: true },
+      { hipX: 9, footX: 9 + shift, footY: 0, front: true, far: true },
+      { hipX: -6, footX: -6, footY: 0, front: false, far: false },
+      { hipX: 12, footX: 13 - shift, footY: 0, front: true, far: false },
+    ];
+  }
+  for (const leg of legs) {
+    const hipY = -11;
+    const kneeX = (leg.hipX + leg.footX) / 2 + (leg.front ? 3.4 : -3.8);
+    const kneeY = (hipY + leg.footY) / 2 + 1.5;
+    ctx.strokeStyle = leg.far ? "#141118" : "#23202a";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(leg.hipX, hipY);
+    ctx.lineTo(kneeX, kneeY);
+    ctx.stroke();
+    ctx.strokeStyle = leg.far ? "#a96f35" : "#c98a4b";
+    ctx.lineWidth = 5.2;
+    ctx.beginPath();
+    ctx.moveTo(kneeX, kneeY);
+    ctx.lineTo(leg.footX, leg.footY - 1.6);
+    ctx.stroke();
+    ctx.lineCap = "butt";
     ctx.fillStyle = "#fff8ee";
     ctx.beginPath();
-    ctx.ellipse(lx + 1.4, -1.6 - lift, 4.6, 2.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(leg.footX + 1.6, leg.footY - 1.6, 4.6, 2.6, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // cuerpo delgado negro con pecho blanco
+  // cuerpo delgado negro con pecho blanco, contorno y luz en el lomo
   const bodyGrad = ctx.createLinearGradient(0, -30, 0, -4);
-  bodyGrad.addColorStop(0, "#35313f");
-  bodyGrad.addColorStop(1, "#17141d");
+  bodyGrad.addColorStop(0, "#3a3547");
+  bodyGrad.addColorStop(0.55, "#23202a");
+  bodyGrad.addColorStop(1, "#141118");
   ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   ctx.ellipse(-1, -16.5, 17.5, 10.5, -0.06, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "rgba(8,6,12,0.55)";
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.28)";
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.ellipse(-2, -17.5, 15.5, 9.4, -0.06, Math.PI * 1.08, Math.PI * 1.62);
+  ctx.stroke();
+  ctx.lineCap = "butt";
   ctx.fillStyle = "#fff8ee";
   ctx.beginPath();
   ctx.ellipse(10.5, -14.5, 7.6, 7.8, 0.25, 0, Math.PI * 2);
@@ -4577,20 +5246,24 @@ function drawPlayer(ctx: CanvasRenderingContext2D, eng: Engine, t: number) {
   ctx.ellipse(-8, -12, 6.4, 4.2, -0.3, 0, Math.PI * 2);
   ctx.fill();
 
-  // collar coral con plaquita de huesito
+  // collar coral con plaquita de huesito que se balancea
   ctx.strokeStyle = "#ff6b4a";
   ctx.lineWidth = 4.6;
   ctx.beginPath();
   ctx.arc(13.5, -24.5, 8.6, 0.5, Math.PI * 1.25);
   ctx.stroke();
-  drawBone(ctx, 16.5, -15.5, 0.42, Math.PI / 4);
+  const tagSwing = Math.sin(t * (running ? 11 : 5)) * 0.3 + lean * 1.4;
+  drawBone(ctx, 16.5 + Math.sin(tagSwing) * 2.4, -15.5 + Math.abs(Math.cos(tagSwing)) * 0.8, 0.42, Math.PI / 4 + tagSwing);
 
-  // oreja caída trasera
-  const earFlap = Math.sin(t * (running ? 13 : 6)) * 0.12 + (flying ? -0.3 : 0);
+  /* orejas caídas con inercia: se echan atrás al correr/volar y suben al caer */
+  const earBase = flying ? -0.55 : running ? -0.34 - speedK * 0.22 : falling ? 0.5 : rising ? -0.18 : skidding ? 0.3 : 0;
+  const earFlap = Math.sin(t * (running || flying ? 13 : 5.5)) * (running || flying ? 0.16 : 0.07)
+    + Math.max(-0.3, Math.min(0.45, eng.vy / 1500));
+  const earTwitch = idle && t % 4.7 > 4.55 ? Math.sin((t % 4.7 - 4.55) * 60) * 0.14 : 0;
   ctx.save();
   ctx.translate(9, -40);
-  ctx.rotate(0.5 + earFlap);
-  ctx.fillStyle = "#17141d";
+  ctx.rotate(0.5 + earBase + earFlap * 0.8);
+  ctx.fillStyle = "#141118";
   ctx.beginPath();
   ctx.ellipse(0, 8, 5.6, 11.5, 0.15, 0, Math.PI * 2);
   ctx.fill();
@@ -4598,16 +5271,30 @@ function drawPlayer(ctx: CanvasRenderingContext2D, eng: Engine, t: number) {
 
   // cabeza grande de cachorra
   const headGrad = ctx.createRadialGradient(14, -38, 3, 17, -33, 17);
-  headGrad.addColorStop(0, "#3d3849");
+  headGrad.addColorStop(0, "#453f55");
   headGrad.addColorStop(1, "#1d1a26");
   ctx.fillStyle = headGrad;
   ctx.beginPath();
   ctx.arc(17, -33, 13.4, 0, Math.PI * 2);
   ctx.fill();
-  // mejilla marrón
+  ctx.strokeStyle = "rgba(8,6,12,0.5)";
+  ctx.lineWidth = 1.7;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.25)";
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(17, -33, 12.2, Math.PI * 1.15, Math.PI * 1.55);
+  ctx.stroke();
+  ctx.lineCap = "butt";
+  // mejilla marrón y colorete
   ctx.fillStyle = "#c98a4b";
   ctx.beginPath();
   ctx.ellipse(11.5, -26.5, 5.4, 4.4, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,143,171,0.5)";
+  ctx.beginPath();
+  ctx.ellipse(15.5, -27.5, 3.6, 2.4, 0.2, 0, Math.PI * 2);
   ctx.fill();
   // hocico con la mancha negra característica y nariz grande
   ctx.fillStyle = "#2b2735";
@@ -4618,63 +5305,79 @@ function drawPlayer(ctx: CanvasRenderingContext2D, eng: Engine, t: number) {
   ctx.beginPath();
   ctx.ellipse(33.4, -30.6, 4.4, 3.6, 0.1, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
   ctx.beginPath();
   ctx.ellipse(32.2, -32.2, 1.7, 1.1, -0.4, 0, Math.PI * 2);
   ctx.fill();
-  // boca y lengüita cuando corre o vuela
+  // boca y lengüita cuando corre, vuela o derrapa
   ctx.strokeStyle = "#0d0b12";
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.arc(27.5, -25.4, 4, 0.15, Math.PI * 0.62);
   ctx.stroke();
-  if (running || flying) {
+  if (running || flying || skidding) {
     ctx.fillStyle = "#ff8fab";
     ctx.beginPath();
-    ctx.ellipse(29.5, -22.6 + Math.sin(t * 11) * 0.7, 3.2, 4.4, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(29.5, -22.4 + Math.sin(t * 11) * 0.8, 3.2, 4.6, 0.25, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = "rgba(190,80,110,0.7)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(29.5, -25.6);
+    ctx.lineTo(30, -20.4 + Math.sin(t * 11) * 0.8);
+    ctx.stroke();
   }
-  // ceja marrón (marca inconfundible de Kira)
+  // ceja marrón (marca inconfundible de Kira); fruncida al derrapar
   ctx.fillStyle = "#d99a55";
   ctx.beginPath();
-  ctx.ellipse(21.5, -41.5, 4.6, 2.5, -0.28, 0, Math.PI * 2);
+  ctx.ellipse(21.5, -41.5, 4.6, 2.5, skidding ? 0.35 : -0.28, 0, Math.PI * 2);
   ctx.fill();
-  // ojo grande marrón con brillo (con parpadeo)
-  const blink = t % 3.4 > 3.28;
-  if (blink) {
+  // ojo grande marrón con brillo, mirada según el estado y parpadeo
+  const blink = !eng.won && t % 3.4 > 3.27;
+  if (blink || eng.won) {
     ctx.strokeStyle = "#0d0b12";
     ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(18.4, -35.6);
-    ctx.quadraticCurveTo(21.6, -34.2, 24.8, -35.6);
+    if (eng.won) ctx.arc(21.6, -34.2, 3.4, Math.PI * 1.1, Math.PI * 1.9);
+    else {
+      ctx.moveTo(18.4, -35.6);
+      ctx.quadraticCurveTo(21.6, -34.2, 24.8, -35.6);
+    }
     ctx.stroke();
+    ctx.lineCap = "butt";
   } else {
+    const lookX = flying || running ? 0.9 : 0.4;
+    const lookY = falling ? 0.9 : rising ? -0.7 : 0;
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     ctx.ellipse(21.6, -35.4, 4.3, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#7a4a21";
     ctx.beginPath();
-    ctx.arc(22.4, -35.2, 3.3, 0, Math.PI * 2);
+    ctx.arc(22 + lookX, -35.2 + lookY, 3.3, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#160f08";
     ctx.beginPath();
-    ctx.arc(22.7, -35.2, 1.9, 0, Math.PI * 2);
+    ctx.arc(22.3 + lookX, -35.2 + lookY, 1.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.arc(23.8, -36.6, 1.15, 0, Math.PI * 2);
-    ctx.arc(21.2, -33.9, 0.65, 0, Math.PI * 2);
+    ctx.arc(23.4 + lookX, -36.6 + lookY, 1.15, 0, Math.PI * 2);
+    ctx.arc(20.8 + lookX, -33.9 + lookY, 0.65, 0, Math.PI * 2);
     ctx.fill();
   }
   // oreja caída delantera, larga y negra con interior marrón
   ctx.save();
   ctx.translate(12.5, -43.5);
-  ctx.rotate(0.34 + earFlap * 1.25);
+  ctx.rotate(0.34 + earBase + earFlap + earTwitch);
   ctx.fillStyle = "#1d1a26";
   ctx.beginPath();
   ctx.ellipse(0, 9.5, 6.4, 13, 0.12, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "rgba(8,6,12,0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
   ctx.fillStyle = "rgba(201,138,75,0.75)";
   ctx.beginPath();
   ctx.ellipse(1.8, 8.5, 3.2, 9.5, 0.12, 0, Math.PI * 2);

@@ -77,3 +77,45 @@ body,
 #root {
   height: 100%;
 }
+
+/* Transiciones suaves entre pantallas y celebración de victoria */
+@keyframes screenIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes popIn {
+  0% { opacity: 0; transform: translateY(16px) scale(0.94); }
+  70% { opacity: 1; transform: translateY(-3px) scale(1.015); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes bannerIn {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.92); }
+  60% { opacity: 1; transform: translateY(2px) scale(1.03); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes floaty {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(2deg); }
+}
+@keyframes bounceSoft {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(-12px) scale(0.98, 1.03); }
+  55% { transform: translateY(0) scale(1.05, 0.94); }
+  75% { transform: translateY(-5px) scale(1, 1); }
+}
+@keyframes confettiFall {
+  0% { transform: translateY(-16px) rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translateY(430px) rotate(560deg); opacity: 0; }
+}
+.anim-screen { animation: screenIn 0.34s ease-out both; }
+.anim-pop { animation: popIn 0.38s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.anim-banner { animation: bannerIn 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.anim-floaty { animation: floaty 3.6s ease-in-out infinite; }
+.anim-floaty-late { animation: floaty 4.2s ease-in-out 0.9s infinite; }
+.anim-bounce-soft { animation: bounceSoft 1.15s ease-in-out infinite; }
+.anim-confetti { animation: confettiFall 1.8s ease-in infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-screen, .anim-pop, .anim-banner, .anim-floaty, .anim-floaty-late,
+  .anim-bounce-soft, .anim-confetti { animation: none; }
+}
