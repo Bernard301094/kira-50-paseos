@@ -17,7 +17,7 @@ const PT = {
   "Mapa": "Mapa",
   "Cómo jugar": "Como jogar",
   "Activar sonido": "Ativar som",
-  "Silenciar sonido": "Silenciar som",
+  "Ajustar el sonido": "Ajustar o som",
   "Ajustar los controles": "Ajustar os controles",
   "Idioma": "Idioma",
   "Elige con quién jugar": "Escolha com quem jogar",
@@ -77,6 +77,16 @@ const PT = {
   "Controles táctiles": "Controles de toque",
   "Apoya el pulgar y desliza": "Apoie o polegar e deslize",
 
+  /* sonido */
+  "Sonido": "Som",
+  "Música": "Música",
+  "Efectos": "Efeitos",
+  "Nada": "Nada",
+  "Bajo": "Baixo",
+  "Medio": "Médio",
+  "Alto": "Alto",
+  "Silenciar todo": "Silenciar tudo",
+
   /* mapa */
   "Mapa de paseos": "Mapa de passeios",
   "Volver a la portada": "Voltar ao início",
@@ -113,7 +123,6 @@ const PT = {
   "En pausa": "Em pausa",
   "Seguir jugando": "Continuar jogando",
   "Empezar el nivel de nuevo": "Recomeçar a fase",
-  "Silenciar": "Silenciar",
   "Ir al mapa": "Ir para o mapa",
   "{name} necesita un descanso": "{name} precisa descansar",
   "Bernard la lleva en brazos hasta el último bebedero.": "Bernard a leva no colo até o último bebedouro.",

@@ -37,7 +37,9 @@ puede cambiar en la portada.
 - **Bajo el agua** se nada tocando SALTAR varias veces; **en el espacio** se cae
   más despacio; **en la nieve** se resbala.
 - **Bebederos:** guardan tu lugar. Sin corazones, sigues desde el último.
-- **Pausa:** botón o `P` / `Esc`. **Sonido:** `M`.
+- **Pausa:** botón o `P` / `Esc`. **Silenciar:** `M`.
+- **Sonido:** en la portada y en la pausa eliges el volumen de la música y el de
+  los efectos por separado.
 
 El progreso se guarda en el navegador. Quien venga de la versión de 50 niveles
 conserva sus estrellas y los niveles abiertos; los tiempos empiezan de cero
@@ -46,7 +48,9 @@ porque los recorridos son más largos.
 ## Jugar sin instalar nada
 
 `index.html` es autocontenido: ábrelo con doble clic o publícalo en GitHub Pages
-(Settings → Pages → rama `main`, carpeta raíz). Funciona sin conexión.
+(Settings → Pages → rama `main`, carpeta raíz). Funciona sin conexión. La música
+está aparte, en `musica/`, y solo suena publicado en la web; para tener un único
+archivo con todo dentro, usa `bun run build juego.html`.
 
 ## Publicarlo en Vercel
 
@@ -65,6 +69,9 @@ Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
 | `src/themes.ts` | Los 100 temas y los 10 capítulos: nombres, colores y piezas. |
 | `src/i18n.ts` | Los dos idiomas: textos del juego y la función `tr`. |
 | `src/i18n-niveles.ts` | Nombres de niveles, capítulos y jefes en portugués. |
+| `src/musica.ts` | Elige la canción de cada momento y la repite sin cortes. |
+| `src/audio.ts` | La salida de sonido y los dos volúmenes. |
+| `src/sfx.ts` | Los efectos de sonido. |
 | `src/level.ts` | Genera cada nivel uniendo piezas (hueco, noria, ventilador…). |
 | `src/engine.ts` | Física, traviesos y jefes. No dibuja nada. |
 | `src/art/` | Todo el dibujo: fondo, terreno, piezas, personajes y escena. |
@@ -91,6 +98,26 @@ elegido. Para corregir una traducción, cambia el lado derecho en `src/i18n.ts`.
 Para un texto nuevo, escribe `tr("Mi texto")` y añade `"Mi texto": "Meu texto"` a
 la lista `PT`: si se te olvida, `bun run typecheck` lo marca como error. Los
 huecos como `{n}` se rellenan así: `tr("Estrella {n} de 3", { n: 2 })`.
+
+### Cambiar o añadir música
+
+`tools/musica.py` busca un tramo que se pueda repetir, iguala el volumen y guarda
+la canción en `musica/` (necesita `ffmpeg`, `numpy` y `scipy`):
+
+```bash
+python3 tools/musica.py cancion.mp3 musica-02-barrio
+bun run build
+```
+
+| Nombre | Cuándo suena |
+| --- | --- |
+| `musica-portada` | Portada y mapa |
+| `musica-zona` | Vuelo, cohete y carrera |
+| `musica-jefe` | Peleas con los jefes |
+| `musica-picnic` | Cerca de Bernard y Thays |
+| `musica-final` | Al completar el paseo 100 |
+| `musica-01-casa` | Capítulo 1, y los que todavía no tienen canción |
+| `musica-02-barrio` `03-naturaleza` `04-perritos` `05-fiesta` `06-mundo` `07-mar` `08-tiempo` `09-cuentos` `10-estrellas` | Su capítulo |
 
 ### Cambiar o añadir ilustraciones
 

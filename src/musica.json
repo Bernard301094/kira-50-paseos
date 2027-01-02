@@ -1,0 +1,27 @@
+{
+  "musica-01-casa": {
+    "from": 4.0104,
+    "loop": 39.02444,
+    "v": "4cdb5881"
+  },
+  "musica-jefe": {
+    "from": 0.1,
+    "loop": 61.01823,
+    "v": "43bd3bd8"
+  },
+  "musica-picnic": {
+    "from": 0.1,
+    "loop": 52.36367,
+    "v": "6af17afb"
+  },
+  "musica-portada": {
+    "from": 0.1,
+    "loop": 60.3219,
+    "v": "130dc862"
+  },
+  "musica-zona": {
+    "from": 31.1281,
+    "loop": 31.98435,
+    "v": "3ed8ba9e"
+  }
+}

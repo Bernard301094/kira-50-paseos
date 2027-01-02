@@ -91,3 +91,17 @@ const html = `<!doctype html>
 
 await Bun.write("./index.html", html);
 console.log(`index.html generado (${(html.length / 1024).toFixed(0)} KB, autocontenido).`);
+
+// La música va aparte, en musica/, para que la página abra rápido. Con
+//   bun run build juego.html
+// se crea además una copia de un solo archivo con las canciones dentro.
+const copy = process.argv[2];
+if (copy) {
+  const songs = {};
+  for (const file of new Bun.Glob("*.mp3").scanSync("./musica")) {
+    songs[file.replace(".mp3", "")] = `data:audio/mpeg;base64,${Buffer.from(await Bun.file(`./musica/${file}`).arrayBuffer()).toString("base64")}`;
+  }
+  // con función: así los "$" del código no se interpretan
+  await Bun.write(copy, html.replace("<script>", () => `<script>window.KIRA_AUDIO=${JSON.stringify(songs)}</script>\n    <script>`));
+  console.log(`${copy} generado con la música dentro.`);
+}

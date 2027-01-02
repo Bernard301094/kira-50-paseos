@@ -1,21 +1,13 @@
 // Sonidos sintetizados con Web Audio: no hay archivos de audio.
+import type { Output } from "./audio";
 import type { Sounds } from "./engine";
 
 export class Sfx implements Sounds {
-  private ctx: AudioContext | null = null;
-  muted = false;
+  constructor(private out: Output) {}
 
-  private ensure(): AudioContext | null {
-    if (this.muted) return null;
-    try {
-      this.ctx ??= new AudioContext();
-      if (this.ctx.state === "suspended") void this.ctx.resume();
-      return this.ctx;
-    } catch { return null; }
-  }
   private tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
-    const ctx = this.ensure();
-    if (!ctx) return;
+    const { ctx, fx, fxOn } = this.out;
+    if (!ctx || !fx || !fxOn) return;
     const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -24,7 +16,7 @@ export class Sfx implements Sounds {
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
     gain.gain.setValueAtTime(vol, t0);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(fx);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }

@@ -10,6 +10,19 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  // Las canciones casi nunca cambian: se bajan una vez. Su dirección lleva la
+  // versión (?v=…), así que una canción nueva se descarga y borra la anterior.
+  if (new URL(e.request.url).pathname.includes("/musica/")) {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const saved = await cache.match(e.request);
+      if (saved) return saved;
+      const r = await fetch(e.request);
+      if (r.status === 200) { const copy = r.clone(); e.waitUntil(cache.delete(e.request, { ignoreSearch: true }).then(() => cache.put(e.request, copy))); }
+      return r;
+    })());
+    return;
+  }
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const saved = await cache.match(e.request, { ignoreSearch: true });

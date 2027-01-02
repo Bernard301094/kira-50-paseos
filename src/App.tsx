@@ -3,10 +3,12 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import { imageUrl } from "./art/images";
 import { backdropName } from "./art/backdrop";
 import { baseScale, Scene } from "./art/scene";
+import { DEFAULT as VOLUMES, loadVolumes, Output, saveVolumes, type Vol, type Volumes } from "./audio";
 import { createEngine, type Engine, FAVORITE, type Hero, HERO_NAME, type Mode, otherHero, PLAY_NINA_LEVEL, revive, updateEngine } from "./engine";
 import { getLang, type Lang, LANG_TAG, LANGS, setLang, tr, trName, type Txt } from "./i18n";
 import { buzz, type Controls, goFull, isTouch, keepAwake, loadControls, saveControls } from "./phone";
 import { clearProgress, guessLang, loadHero, loadLang, loadMuted, loadProgress, ninaFree, ninaPlays, saveHero, type Progress, saveLang, saveMark, saveMuted, unlockedLevel } from "./progress";
+import { chapterSong, COVER_SONG, FINAL_SONG, Music } from "./musica";
 import { Sfx } from "./sfx";
 import { TouchPad } from "./TouchPad";
 import { BOSS_NAMES, CHAPTERS, chapterOf, isBossLevel, levelName, themeOf, TOTAL_LEVELS } from "./themes";
@@ -36,10 +38,13 @@ export function App() {
   const [run, setRun] = useState(0); // cambia al reiniciar el nivel
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [muted, setMuted] = useState(loadMuted);
-  const sfx = useRef<Sfx | null>(null);
-  sfx.current ??= new Sfx();
-  sfx.current.muted = muted;
-  useEffect(() => { saveMuted(muted); }, [muted]);
+  const [volumes, setVolumes] = useState<Volumes>(loadVolumes);
+  const [{ out, sfx, music }] = useState(() => { const o = new Output(); return { out: o, sfx: new Sfx(o), music: new Music(o) }; });
+  useEffect(() => out.listen(), [out]);
+  useEffect(() => { out.set(volumes, muted); saveMuted(muted); saveVolumes(volumes); }, [out, volumes, muted]);
+  // Dentro de un nivel la canción la elige la propia partida.
+  useEffect(() => { if (screen !== "game") { music.duck(1); music.play(COVER_SONG); } }, [music, screen]);
+  const sound: SoundProps = { volumes, muted, onVolumes: (v) => { setVolumes(v); setMuted(v.music === 0 && v.fx === 0); }, onMute: () => { if (muted && volumes.music + volumes.fx === 0) setVolumes(VOLUMES); setMuted(!muted); }, onTry: () => sfx.gem(4) };
 
   const [hero, setHero] = useState<Hero>(() => loadHero(progress));
   const pickHero = useCallback((h: Hero) => { setHero(h); saveHero(h); }, []);
@@ -52,7 +57,6 @@ export function App() {
   }, []);
 
   const play = useCallback((l: number) => { void goFull(wide.current); setLevel(l); setRun((r) => r + 1); setScreen("game"); }, []);
-  const toggleMute = useCallback(() => setMuted((m) => !m), []);
 
   /* ----- botón Atrás del celular ----- */
   const backRef = useRef<(() => boolean) | null>(null);
@@ -67,14 +71,14 @@ export function App() {
 
   if (screen === "game") {
     return (
-      <Game key={run} hero={hero} friend={ninaFree(progress)} playable={ninaPlays(progress)} backRef={backRef} level={level} controls={controls} onControls={changeControls} sfx={sfx.current} muted={muted} onMute={toggleMute} best={progress[level]?.timeMs ?? null}
+      <Game key={run} hero={hero} friend={ninaFree(progress)} playable={ninaPlays(progress)} backRef={backRef} level={level} controls={controls} onControls={changeControls} sfx={sfx} music={music} sound={sound} best={progress[level]?.timeMs ?? null}
         onDone={(r) => setProgress((p) => saveMark(p, level, { stars: r.stars, timeMs: r.timeMs, golden: r.golden }))}
         onNext={() => (level < TOTAL_LEVELS ? play(level + 1) : setScreen("map"))} onRetry={() => play(level)} onExit={setScreen} />
     );
   }
   if (screen === "map") return <LevelMap progress={progress} onPlay={play} onBack={() => setScreen("menu")} onReset={() => { clearProgress(); setProgress({}); pickHero("kira"); }} />;
   if (screen === "lang") return <LangScreen onPick={(l) => { pickLang(l); setScreen("menu"); }} />;
-  return <Menu lang={lang} onLang={pickLang} hero={hero} onHero={pickHero} controls={controls} onControls={changeControls} progress={progress} muted={muted} onMute={toggleMute} onPlay={play} onMap={() => setScreen("map")} />;
+  return <Menu lang={lang} onLang={pickLang} hero={hero} onHero={pickHero} controls={controls} onControls={changeControls} progress={progress} sound={sound} onPlay={play} onMap={() => setScreen("map")} />;
 }
 
 /* ================= idioma ================= */
@@ -101,9 +105,10 @@ function LangScreen({ onPick }: { onPick: (l: Lang) => void }) {
 
 /* ================= portada ================= */
 
-function Menu({ lang, onLang, hero, onHero, controls, onControls, progress, muted, onMute, onPlay, onMap }: { lang: Lang; onLang: (l: Lang) => void; hero: Hero; onHero: (h: Hero) => void; controls: Controls; onControls: (c: Controls) => void; progress: Progress; muted: boolean; onMute: () => void; onPlay: (l: number) => void; onMap: () => void }) {
+function Menu({ lang, onLang, hero, onHero, controls, onControls, progress, sound, onPlay, onMap }: { lang: Lang; onLang: (l: Lang) => void; hero: Hero; onHero: (h: Hero) => void; controls: Controls; onControls: (c: Controls) => void; progress: Progress; sound: SoundProps; onPlay: (l: number) => void; onMap: () => void }) {
   const [help, setHelp] = useState(false);
   const [setup, setSetup] = useState(false);
+  const [noise, setNoise] = useState(false);
   const next = unlockedLevel(progress);
   const free = ninaFree(progress);
   const playable = ninaPlays(progress);
@@ -138,7 +143,7 @@ function Menu({ lang, onLang, hero, onHero, controls, onControls, progress, mute
           <div className={`grid w-full gap-3 ${isTouch() ? "grid-cols-[1fr_1fr_auto_auto]" : "grid-cols-[1fr_1fr_auto]"}`}>
             <button type="button" onClick={onMap} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">{tr("Mapa")}</button>
             <button type="button" onClick={() => setHelp(true)} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">{tr("Cómo jugar")}</button>
-            <button type="button" onClick={onMute} aria-label={tr(muted ? "Activar sonido" : "Silenciar sonido")} className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><SoundIcon off={muted} /></button>
+            <button type="button" onClick={() => setNoise(true)} aria-label={tr("Ajustar el sonido")} className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><SoundIcon off={sound.muted} /></button>
             {isTouch() && <button type="button" onClick={() => setSetup(true)} aria-label={tr("Ajustar los controles")} className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><PadIcon /></button>}
           </div>
           {!fresh && (
@@ -153,6 +158,7 @@ function Menu({ lang, onLang, hero, onHero, controls, onControls, progress, mute
       </div>
       {help && <Help onClose={() => setHelp(false)} />}
       {setup && <Setup value={controls} onChange={onControls} onClose={() => setSetup(false)} />}
+      {noise && <SoundCard {...sound} onClose={() => setNoise(false)} />}
     </main>
   );
 }
@@ -191,6 +197,21 @@ function Setup({ value, onChange, onClose }: { value: Controls; onChange: (c: Co
         <Pick label="Pantalla" value={value.wide} options={[[true, "Horizontal"], [false, "Libre"]]} onPick={(wide) => onChange({ ...value, wide })} />
       </div>
       <Btn main onClick={onClose}>{tr("Listo")}</Btn>
+    </Card>
+  );
+}
+interface SoundProps { volumes: Volumes; muted: boolean; onVolumes: (v: Volumes) => void; onMute: () => void; onTry: () => void }
+function SoundCard({ volumes, muted, onVolumes, onMute, onTry, onClose }: SoundProps & { onClose: () => void }) {
+  const levels: [Vol, Txt][] = [[0, "Nada"], [1, "Bajo"], [2, "Medio"], [3, "Alto"]];
+  // tras elegir, suena un huesito con el volumen nuevo
+  const tryIt = (v: Volumes) => { onVolumes(v); if (v.fx > 0) setTimeout(onTry, 120); };
+  return (
+    <Card title={tr("Sonido")} wide>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Pick label="Música" value={muted ? 0 : volumes.music} options={levels} onPick={(music) => onVolumes({ music, fx: muted ? 0 : volumes.fx })} />
+        <Pick label="Efectos" value={muted ? 0 : volumes.fx} options={levels} onPick={(fx) => tryIt({ music: muted ? 0 : volumes.music, fx })} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2"><Btn onClick={onMute}>{tr(muted ? "Activar sonido" : "Silenciar todo")}</Btn><Btn main onClick={onClose}>{tr("Listo")}</Btn></div>
     </Card>
   );
 }
@@ -291,8 +312,8 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
 
 /* ================= partida ================= */
 
-function Game({ level, hero, friend, playable, backRef, controls, onControls, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit }: {
-  level: number; hero: Hero; friend: boolean; playable: boolean; backRef: RefObject<(() => boolean) | null>; controls: Controls; onControls: (c: Controls) => void; sfx: Sfx; muted: boolean; best: number | null; onMute: () => void; onDone: (r: Result) => void;
+function Game({ level, hero, friend, playable, backRef, controls, onControls, sfx, music, sound, best, onDone, onNext, onRetry, onExit }: {
+  level: number; hero: Hero; friend: boolean; playable: boolean; backRef: RefObject<(() => boolean) | null>; controls: Controls; onControls: (c: Controls) => void; sfx: Sfx; music: Music; sound: SoundProps; best: number | null; onDone: (r: Result) => void;
   onNext: () => void; onRetry: () => void; onExit: (s: Screen) => void;
 }) {
   const [overlay, setOverlay] = useState<Overlay>("loading");
@@ -311,6 +332,9 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
   const wasPlayable = useRef(playable); // antes de completar este nivel
 
   const [setup, setSetup] = useState(false);
+  const [noise, setNoise] = useState(false);
+  const mute = useRef(sound.onMute);
+  mute.current = sound.onMute;
   const shake = useRef(controls.buzz);
   shake.current = controls.buzz;
 
@@ -334,7 +358,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       else if (k === "arrowright" || k === "d") input.current.right = on;
       else if (k === "arrowup" || k === "w" || k === " ") jump(on);
       else if (on && (k === "p" || k === "escape")) setOverlay((o) => (o === "none" ? "pause" : o === "pause" ? "none" : o));
-      else if (on && k === "m") onMute();
+      else if (on && k === "m") mute.current();
     };
     const down = (e: KeyboardEvent) => key(e, true);
     const up = (e: KeyboardEvent) => key(e, false);
@@ -348,7 +372,13 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       window.removeEventListener("keydown", down); window.removeEventListener("keyup", up);
       window.removeEventListener("blur", away); document.removeEventListener("visibilitychange", hide);
     };
-  }, [onMute, jump]);
+  }, [jump]);
+
+  /* ----- música: más baja en pausa y en las tarjetas ----- */
+  useEffect(() => {
+    music.duck(overlay === "none" || overlay === "loading" ? 1 : overlay === "gameover" ? 0.25 : 0.45);
+    if (overlay === "complete" && level === TOTAL_LEVELS) { music.duck(1); music.play(FINAL_SONG); }
+  }, [music, overlay, level]);
 
   /* ----- bucle ----- */
   useEffect(() => {
@@ -358,6 +388,8 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
     const eng = createEngine(level, true, hero, friend);
     engRef.current = eng;
     input.current = NO_INPUT();
+    music.forget();
+    music.play(chapterSong(level));
     let scene: Scene | null = null;
     let raf = 0;
     let last = 0;
@@ -399,7 +431,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
         if (eng.slow > 0) { eng.slow -= dt; dt *= 0.3; } // cámara lenta al golpear a un jefe
         const s = baseScale(w, h) * eng.zoom;
         if (eng.won) { input.current = NO_INPUT(); }
-        updateEngine(eng, dt, input.current, sfx, w / s, h / s, { onWin: win, onGameOver: () => { sfx.lose(); setOverlay("gameover"); } });
+        updateEngine(eng, dt, input.current, sfx, w / s, h / s, { onWin: () => { music.duck(0.35); win(); }, onGameOver: () => { sfx.lose(); setOverlay("gameover"); } });
         if (eng.hearts < feel.hearts || eng.hurtT > feel.hurt) buzz(shake.current, 70);
         else if (eng.boss && eng.boss.hp < feel.boss) buzz(shake.current, [40, 30, 60]);
         feel = { hearts: eng.hearts, hurt: eng.hurtT, boss: eng.boss?.hp ?? 0 };
@@ -411,6 +443,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
           bossHp: b?.hp ?? 0, bossMax: b?.maxHp ?? 0, swim: eng.data.theme.env === "agua" && eng.mode === "normal",
           pct: z ? Math.floor(((eng.px - z.x1) / (z.x2 - z.x1)) * 50) * 2 : 0,
         };
+        if (!(eng.won && level === TOTAL_LEVELS)) music.follow(eng, dt);
         setHud((p) => ((Object.keys(n) as (keyof Hud)[]).every((k) => p[k] === n[k]) ? p : n));
       }
       scene.draw(g, w, h, dpr);
@@ -424,10 +457,11 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       scene = s;
       last = performance.now();
       setOverlay("none");
+      music.prepare([...(eng.data.zones.length ? ["musica-zona"] : []), ...(eng.data.arena ? ["musica-jefe"] : eng.data.picnic ? ["musica-picnic"] : [])]);
       t1 = window.setTimeout(() => setIntro(false), 2600);
     })();
     raf = requestAnimationFrame(frame);
-    (window as unknown as { __kira?: unknown }).__kira = { eng, inputNow: () => input.current };
+    (window as unknown as { __kira?: unknown }).__kira = { eng, music, inputNow: () => input.current };
     return () => { stop = true; cancelAnimationFrame(raf); clearTimeout(t1); ro.disconnect(); };
   }, [level, sfx]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -503,11 +537,12 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
         <Card tight title={tr("En pausa")} note={`${level}. ${trName(theme.name)}`}>
           <Btn main onClick={resume}>{tr("Seguir jugando")}</Btn>
           <Btn onClick={onRetry}>{tr("Empezar el nivel de nuevo")}</Btn>
-          <div className="grid grid-cols-2 gap-2.5"><Btn onClick={onMute}>{tr(muted ? "Activar sonido" : "Silenciar")}</Btn><Btn onClick={() => setSetup(true)}>{tr("Controles")}</Btn></div>
+          <div className="grid grid-cols-2 gap-2.5"><Btn onClick={() => setNoise(true)}>{tr("Sonido")}</Btn><Btn onClick={() => setSetup(true)}>{tr("Controles")}</Btn></div>
           <Btn onClick={() => onExit("map")}>{tr("Ir al mapa")}</Btn>
         </Card>
       )}
       {setup && <Setup value={controls} onChange={onControls} onClose={() => setSetup(false)} />}
+      {noise && <SoundCard {...sound} onClose={() => setNoise(false)} />}
       {overlay === "gameover" && (
         <Card tight title={tr("{name} necesita un descanso", { name })} note={tr(FAVORITE[hero] === "el" ? "Bernard la lleva en brazos hasta el último bebedero." : "Thays la lleva en brazos hasta el último bebedero.")}>
           <img src={imageUrl(`${FAVORITE[hero]}-carga`)} alt="" className="mx-auto h-36 landscape:h-28" />
