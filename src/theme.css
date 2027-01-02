@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Letra de cuento, incrustada en el index.html por build.mjs */
+@font-face {
+  font-family: "Grandstander Variable";
+  font-weight: 100 900;
+  font-display: block;
+  src: url("LETRA_KIRA") format("woff2");
+}
+
 @theme {
   --text-xs: 12px;
   --text-xs--line-height: 16px;
@@ -25,27 +33,36 @@
 
 :root {
   color-scheme: light;
-  --bg: #fff6e9;
-  --surface: #ffffff;
-  --text: #1d2440;
-  --dim: #6b7280;
-  --border: #f0e2cc;
-  --accent: #ff6b4a;
-  --on-accent: #ffffff;
-  --radius: 16px;
-  --space-surface: var(--surface);
-  --space-surface-alt: var(--surface);
-  --space-muted: var(--dim);
-  --space-border: var(--border);
-  --space-accent: var(--accent);
+  --tinta: #3b2416;
+  --tinta-suave: #765a45;
+  --papel: #fff9ea;
+  --sol: #ffc83d;
+  --collar: #ee4f3b;
+  --hoja: #2f7d4f;
 }
 
 body {
-  font-family: ui-rounded, "Avenir Next Rounded", "Segoe UI", system-ui, sans-serif;
-  background: var(--bg);
-  color: var(--text);
+  font-family: "Grandstander Variable", ui-rounded, system-ui, sans-serif;
+  background: #24465a;
+  color: var(--tinta);
   overscroll-behavior: none;
 }
+
+/* Título de portada: letra clara con borde de tinta */
+.titulo {
+  color: #fffaf0;
+  -webkit-text-stroke: 9px var(--tinta);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 5px 0 rgb(59 36 22 / 0.45));
+}
+.boton {
+  border: 3px solid var(--tinta);
+  box-shadow: 0 5px 0 var(--tinta);
+  transition: transform 80ms, box-shadow 80ms;
+}
+.boton:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--tinta); }
+.boton:focus-visible, .nodo:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
+.nodo:active { transform: scale(0.93); }
 
 canvas {
   display: block;
@@ -65,7 +82,7 @@ button {
 
 /* Áreas seguras del teléfono (notch / barra de gestos), sin plugins externos. */
 @utility pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
 }
 
 @utility pb-safe {
@@ -93,29 +110,14 @@ body,
   60% { opacity: 1; transform: translateY(2px) scale(1.03); }
   100% { opacity: 1; transform: none; }
 }
-@keyframes floaty {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-7px) rotate(2deg); }
-}
-@keyframes bounceSoft {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  30% { transform: translateY(-12px) scale(0.98, 1.03); }
-  55% { transform: translateY(0) scale(1.05, 0.94); }
-  75% { transform: translateY(-5px) scale(1, 1); }
-}
-@keyframes confettiFall {
-  0% { transform: translateY(-16px) rotate(0deg); opacity: 0; }
-  12% { opacity: 1; }
-  100% { transform: translateY(430px) rotate(560deg); opacity: 0; }
-}
+@keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.99, 1.018); } }
+@keyframes intro { 0% { opacity: 0; transform: translateY(14px); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes starPop { 0% { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.3) rotate(8deg); } 100% { transform: none; } }
+.anim-breathe { transform-origin: bottom; animation: breathe 2.8s ease-in-out infinite; }
+.anim-intro { animation: intro 2.6s ease-out both; }
 .anim-screen { animation: screenIn 0.34s ease-out both; }
 .anim-pop { animation: popIn 0.38s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 .anim-banner { animation: bannerIn 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
-.anim-floaty { animation: floaty 3.6s ease-in-out infinite; }
-.anim-floaty-late { animation: floaty 4.2s ease-in-out 0.9s infinite; }
-.anim-bounce-soft { animation: bounceSoft 1.15s ease-in-out infinite; }
-.anim-confetti { animation: confettiFall 1.8s ease-in infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .anim-screen, .anim-pop, .anim-banner, .anim-floaty, .anim-floaty-late,
-  .anim-bounce-soft, .anim-confetti { animation: none; }
+  .anim-screen, .anim-pop, .anim-banner, .anim-breathe { animation: none; }
 }

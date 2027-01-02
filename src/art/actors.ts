@@ -1,0 +1,266 @@
+// Personajes: recortes ilustrados movidos como marionetas (balanceo, estirar y
+// aplastar).
+import { type Boss, type Engine, PH, PW, type Shot } from "../engine";
+import type { Enemy, EnemyType, Pickup } from "../level";
+import type { BossKind, CritterKind, Theme } from "../themes";
+import { imageNow } from "./images";
+import { al, dark, el, type G, glow, grain, light, li, pa, paw, po, put, rg, rr, shadow, sprite, type Sprite, star, vg } from "./paint";
+import { codeItem } from "./props";
+
+/** Recorte a la altura pedida, apoyado en el centro de la base. */
+function cut(name: string, h: number, anchor: "feet" | "center" = "feet", ink = 0): Sprite | null {
+  const img = imageNow(name);
+  if (!img) return null;
+  const w = (img.naturalWidth / img.naturalHeight) * h;
+  const m = 1 + ink;
+  return sprite(`img${name}${h}${anchor}`, w + m * 2, h + m * 2, w / 2 + m, anchor === "feet" ? h + m : h / 2 + m, (g) => {
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, -w / 2, anchor === "feet" ? -h : -h / 2, w, h);
+  }, ink ? { outline: ink, rim: 0, shade: 0, ink: "#4a2410" } : { raw: true });
+}
+/** Alto de un recorte respecto a otro de la misma lámina, para no cambiar de talla. */
+function ratio(name: string, base: string): number {
+  const a = imageNow(name), b = imageNow(base);
+  return a && b ? a.naturalHeight / b.naturalHeight : 1;
+}
+
+/* ---------- traviesos ---------- */
+type Cast = Partial<Record<CritterKind, string>> & { classic: string };
+const CAST: Record<EnemyType, Cast> = {
+  walker: { classic: "gato", beach: "cangrejo", night: "gatonegro", snow: "pinguino", sea: "cangrejo", robot: "perrobot", space: "baba", jungle: "mono", dino: "tricera" },
+  flyer: { classic: "abeja", beach: "gaviota", night: "murcielago", snow: "gaviota", sea: "medusa", robot: "dron", space: "platillo", dino: "ptero", jungle: "abeja" },
+  swooper: { classic: "paloma", beach: "gaviota", night: "buho", snow: "gaviota", sea: "tiburon", robot: "dron", space: "platillo", dino: "ptero", jungle: "ptero" },
+  bomber: { classic: "paloma", beach: "gaviota", night: "buho", snow: "gaviota", sea: "medusa", robot: "dron", space: "platillo", dino: "ptero", jungle: "buho" },
+  spiky: { classic: "erizo", beach: "globo", sea: "globo", robot: "robopincho", space: "robopincho", dino: "anquilo", jungle: "anquilo" },
+  jumper: { classic: "rana", jungle: "mono", robot: "roboresorte", space: "baba", sea: "pulpito", beach: "rana", snow: "pinguino" },
+  charger: { classic: "cabra", dino: "tricera", jungle: "tricera", sea: "tiburon", robot: "perrobot", space: "escarabajo" },
+  shooter: { classic: "ardilla", beach: "pulpito", sea: "pulpito", jungle: "camaleon", dino: "camaleon", night: "camaleon", robot: "canon", space: "canon" },
+  roller: { classic: "armadillo", beach: "tortuga", sea: "tortuga", robot: "escarabajo", space: "escarabajo" },
+};
+const TALL: Partial<Record<EnemyType, number>> = { charger: 42, shooter: 42, walker: 38, jumper: 36, spiky: 34, roller: 34, flyer: 36, swooper: 36, bomber: 38 };
+const castOf = (t: EnemyType, c: CritterKind) => CAST[t][c] ?? CAST[t].classic;
+
+export function drawEnemy(g: G, e: Enemy, t: number, th: Theme) {
+  const s = cut(castOf(e.type, th.critters), TALL[e.type] ?? 36);
+  const air = e.type === "flyer" || e.type === "swooper" || e.type === "bomber";
+  const cx = e.x + e.w / 2;
+  const by = e.y + e.h;
+  const dir = e.vx >= 0 ? 1 : -1;
+  if (!s) return;
+  if (!air) shadow(g, cx, by + 2, e.w * 0.72, 0.38);
+  const q = e.squash * 0.24;
+  if (air) {
+    const flap = Math.sin(e.t * 13);
+    put(g, s, cx, by + 7 + flap * 1.6, dir * (1 - flap * 0.05 + q), 1 + flap * 0.07 - q, dir * (0.05 + Math.sin(e.t * 3) * 0.06));
+  } else if (e.type === "roller" && e.cool < 0) {
+    const c = cut(castOf(e.type, th.critters), 32, "center")!;
+    put(g, c, cx, by - 14, dir, 1, (dir * -e.cool * 15));
+    for (let i = 1; i < 4; i++) li(g, [cx - dir * (16 + i * 6), by - 6 - i * 6, cx - dir * (28 + i * 8), by - 6 - i * 6], "rgba(255,255,255,.55)", 2);
+  } else if (e.type === "jumper") {
+    const k = Math.max(-0.16, Math.min(0.16, -e.vy / 3600));
+    put(g, s, cx, by + 1, dir * (1 - k + q), 1 + k - q, (e.vy / 2600) * dir);
+  } else {
+    const pace = e.type === "shooter" ? 3 : 7 + Math.abs(e.vx) * 0.05;
+    const a = Math.sin(e.t * pace);
+    put(g, s, cx, by + 1 - Math.abs(a) * (e.type === "shooter" ? 0.8 : 2.4), dir * (1 + Math.abs(a) * 0.03 + q), 1 - Math.abs(a) * 0.03 - q, e.type === "shooter" ? 0 : a * 0.07);
+  }
+  if (e.type === "shooter" && e.cool < 0.35 && e.cool > 0) star(g, cx + dir * 18, by - 24, 6, "#ffe066", t * 9);
+}
+
+/* ---------- jefes ---------- */
+const BOSS_TALL: Record<BossKind, number> = {
+  cortacesped: 104, gatojefe: 122, murcielago: 112, galletero: 128, pinata: 126, guardian: 124, pulpo: 122, reloj: 126, bruja: 124, reygato: 134,
+};
+export function drawBoss(g: G, b: Boss, t: number, groundY: number) {
+  const cx = b.x + b.w / 2;
+  const by = b.y + b.h;
+  const away = b.state === "gone";
+  if (away && b.t > 1.6) return;
+  const s = cut(`jefe-${b.kind}`, BOSS_TALL[b.kind]) ?? bossFallback(b.kind, BOSS_TALL[b.kind]);
+  const air = groundY - by;
+  shadow(g, cx, groundY + 2, 62 * Math.max(0.4, 1 - air / 320), 0.5 * Math.max(0.4, 1 - air / 320));
+  const q = b.squash * 0.2;
+  let sx = b.face * (1 + q);
+  let sy = 1 - q;
+  let rot = 0;
+  let dx = 0;
+  let dy = 0;
+  if (b.state === "tell") { dx = Math.sin(t * 52) * 2.6; sy *= 0.95; sx *= 1.04; }
+  else if (b.state === "charge") { rot = b.face * 0.1; dy = -Math.abs(Math.sin(t * 19)) * 5; }
+  else if (b.state === "tired") { rot = Math.sin(t * 5) * 0.08; sy *= 0.9 + Math.sin(t * 4) * 0.02; sx *= 1.05; }
+  else if (b.state === "hit") { dx = Math.sin(t * 60) * 5; rot = Math.sin(t * 22) * 0.16; }
+  else if (b.state === "hover" || b.state === "dive") { rot = Math.sin(t * 5) * 0.05; sx *= 1 + Math.sin(t * 15) * 0.05; }
+  else if (away) { dy = -b.t * b.t * 190; rot = b.t * 9; g.globalAlpha = Math.max(0, 1 - b.t / 1.5); sx *= 1 - b.t * 0.3; sy *= 1 - b.t * 0.3; }
+  else { const k = Math.sin(t * 3.2); sy *= 1 + k * 0.025; sx *= 1 - k * 0.02; }
+  put(g, s, cx + dx, by + 3 + dy, sx, sy, rot);
+  if (b.state === "hit" && Math.floor(t * 20) % 2) { g.globalCompositeOperation = "lighter"; g.globalAlpha = 0.55; put(g, s, cx + dx, by + 3 + dy, sx, sy, rot); g.globalCompositeOperation = "source-over"; }
+  g.globalAlpha = 1;
+  if (b.state === "tired") for (let i = 0; i < 5; i++) { const a = t * 3.4 + (i * 6.28) / 5; star(g, cx + Math.cos(a) * 42, by - s.h * 0.92 + Math.sin(a) * 10, 7 + Math.sin(a) * 1.6, i % 2 ? "#ffe066" : "#fff6c8", t * 4); }
+  if (b.state === "tell") { const k = 1 + Math.sin(t * 18) * 0.14; g.save(); g.translate(cx, by - s.h - 12); g.scale(k, k); rr(g, -4, -24, 8, 16, 4, "#ffdf4a"); el(g, 0, -2, 4.4, 4.4, "#ffdf4a"); g.restore(); }
+}
+/** Jefes sin lámina propia: otra ilustración teñida y con un adorno. */
+const DISGUISE: Partial<Record<BossKind, [string, string, number, "corona" | "sombrero" | "llave" | ""]>> = {
+  guardian: ["kira-quieta", "#8f9a80", 0.94, ""],
+  pulpo: ["pulpito", "#a02850", 0.8, "corona"],
+  reloj: ["robopincho", "#d89a30", 0.8, "llave"],
+  bruja: ["buho", "#7a4fb0", 0.62, "sombrero"],
+  reygato: ["jefe-gatojefe", "#6a48d8", 0.72, "corona"],
+};
+function bossFallback(k: BossKind, h: number): Sprite {
+  const d = DISGUISE[k];
+  const img = d && imageNow(d[0]);
+  if (!d || !img) return sprite("nadie", 4, 4, 2, 2, () => {}, { raw: true });
+  const w = (img.naturalWidth / img.naturalHeight) * h;
+  return sprite(`disfraz${k}`, w + 30, h + 50, w / 2 + 15, h + 46, (g) => {
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, -w / 2, -h, w, h);
+    g.globalCompositeOperation = "source-atop";
+    if (k === "guardian") { g.globalAlpha = 0.46; g.fillStyle = vg(g, -h, 0, "#b4b8a4", "#7c8474", "#4a5248"); g.fillRect(-w / 2, -h, w, h); g.globalAlpha = 1; g.fillStyle = g.createPattern(grain(), "repeat")!; g.fillRect(-w / 2, -h, w, h); for (let i = 0; i < 9; i++) el(g, -w * 0.4 + i * w * 0.1, -h * 0.66 + Math.sin(i * 2.3) * 9, 9, 4, "rgba(112,150,70,.75)"); g.globalAlpha = 1; }
+    for (const [mode, a] of [["color", d[2]], ["soft-light", 0.45]] as const) { g.globalCompositeOperation = mode; g.globalAlpha = a; g.fillStyle = d[1]; g.beginPath(); g.rect(-w / 2 - 15, -h - 46, w + 30, h + 50); g.fill(); }
+    // los modos de color pintan también fuera: se recorta con la propia silueta
+    g.globalCompositeOperation = "destination-in"; g.globalAlpha = 1; g.drawImage(img, -w / 2, -h, w, h);
+    g.globalCompositeOperation = "source-over";
+    const [x, y, r] = ({ pulpo: [-w * 0.13, -h + 3, -0.16], reygato: [w * 0.13, -h + 20, 0.1], bruja: [w * 0.33, -h * 0.66, 0.22], reloj: [0, -h * 0.9, 0], guardian: [w * 0.2, -h * 0.84, 0] } as Record<string, [number, number, number]>)[k]!;
+    g.translate(x, y); g.rotate(r);
+    if (k === "guardian") for (const ex of [-7, 9]) { el(g, ex, 0, 6, 5, "rgba(255,220,90,.55)"); el(g, ex, 0, 3, 2.6, "#fff6b0"); }
+    if (d[3] === "corona") { pa(g, "M-24 2 L-28 -24 L-13 -11 L0 -32 L13 -11 L28 -24 L24 2 Z", vg(g, -32, 2, "#fff3a8", "#ffc938", "#c27c14"), "#5a2c10", 2.4); for (const [cx, cy] of [[-28, -24], [0, -32], [28, -24]] as const) el(g, cx, cy, 3.6, 3.6, "#f0506a"); rr(g, -24, -4, 48, 7, 2, "#e8a024"); }
+    else if (d[3] === "sombrero") { pa(g, "M-22 0 C-12 -20 -12 -34 4 -46 C2 -34 14 -20 20 0 Z", vg(g, -46, 0, "#5a3f8a", "#2a1a48"), "#140a28", 2); el(g, 0, 0, 34, 7, "#33205a"); rr(g, -19, -9, 37, 6, 2, "#8ae04a"); }
+    else if (d[3] === "llave") { el(g, -12, -14, 11, 11, "#ffd060"); el(g, 12, -14, 11, 11, "#ffd060"); el(g, -12, -14, 5, 5, "#7a4a14"); el(g, 12, -14, 5, 5, "#7a4a14"); rr(g, -3, -12, 6, 18, 2, "#e0a030"); }
+  }, { outline: 1.6, rim: 0.5, shade: 0.7 });
+}
+
+/* ---------- proyectiles ---------- */
+export function drawShot(g: G, s: Shot, t: number, th: Theme, groundY: number) {
+  if (s.warn > 0) { // aviso de lluvia en el suelo
+    const k = 1 - s.warn / 0.7;
+    g.globalAlpha = 0.35 + 0.4 * Math.abs(Math.sin(t * 14));
+    el(g, s.x, groundY + 1, 12 + k * 14, 4 + k * 2, "#ff4a4a"); g.globalAlpha = 1;
+    return;
+  }
+  if (s.kind === "wave") {
+    const d = Math.sign(s.vx);
+    put(g, sprite("wave" + th.accent, 50, 40, 25, 34, (k) => { pa(k, "M-20 2 C-12 -4 -8 -26 8 -24 C18 -22 16 -12 10 -12 C14 -6 18 -2 20 2 Z", vg(k, -26, 2, "#ffffff", light(th.accent, 0.45), th.accent)); }), s.x, groundY + 1, d, 1 + Math.sin(t * 20) * 0.1);
+    return;
+  }
+  const skin = s.kind === "nut" ? (th.critters === "robot" || th.critters === "space" ? "bolt" : th.critters === "sea" || th.critters === "beach" ? "ink" : "nut") : s.boss ? "boss" : "bomb";
+  put(g, sprite("shot" + skin + th.accent, 40, 40, 20, 20, (k) => {
+    if (skin === "nut") { el(k, 0, 2, 7, 8, rg(k, 2, -1, 1, 11, "#f0c080", "#b87838", "#70401a")); pa(k, "M-8 0 Q-7 -9 0 -9 Q7 -9 8 0 Q0 -3 -8 0 Z", "#6a4422"); rr(k, -1, -12, 2, 4, 1, "#6a4422"); }
+    else if (skin === "ink") { el(k, 0, 0, 8, 8, rg(k, 2, -3, 1, 10, "#a88ae0", "#54388a", "#2c1a52")); el(k, 2.5, -3, 2, 1.4, "#fff"); }
+    else if (skin === "bolt") { el(k, 0, 0, 8, 8, rg(k, 0, 0, 1, 9, "#ffffff", "#8ff0ff", "#28a0e0")); }
+    else if (skin === "bomb") { el(k, 0, 1, 8.5, 8.5, rg(k, 3, -3, 1, 12, "#8a90a8", "#3c4058", "#1c1c30")); rr(k, -2.5, -10, 5, 4, 1, "#b08a50"); star(k, 2, -12, 4.5, "#ffb83a"); el(k, 3, -2, 2, 1.5, "#fff"); }
+    else { star(k, 0, 0, 15, rg(k, 3, -4, 1, 16, "#ffe6a0", th.accent, dark(th.accent, 0.4)), 0, 0.72, 8); el(k, 0, 0, 7, 7, light(th.accent, 0.5)); paw(k, 0, 0, 4, dark(th.accent, 0.4)); }
+  }), s.x, s.y, 1, 1, s.rot);
+}
+
+/* ---------- objetos ---------- */
+const ITEM: Record<Pickup["kind"], [string, number, string]> = {
+  gem: ["obj-hueso", 25, "#ffe2a0"], golden: ["obj-oro", 46, "#ffd040"], star: ["obj-estrella", 42, "#ffd040"], heart: ["obj-corazon", 30, "#ff8fa8"],
+  wings: ["obj-alas", 34, "#bfe8ff"], shield: ["obj-escudo", 36, "#a8f0b0"], magnet: ["obj-iman", 34, "#ff9a9a"], speed: ["obj-rayo", 36, "#ffe070"],
+};
+export function itemSprite(kind: Pickup["kind"]): Sprite {
+  const [name, h] = ITEM[kind];
+  return cut(name, h, "center", 1.3) ?? sprite("code" + kind, 52, 52, 26, 26, (g) => codeItem(g, kind));
+}
+export function drawPickup(g: G, p: Pickup, t: number) {
+  const a = t * 3 + p.phase;
+  const y = p.y + Math.sin(a) * 3;
+  const s = itemSprite(p.kind);
+  if (p.kind === "gem") { glow(g, p.x, y, 19, "#ffe2a0", 0.4); put(g, s, p.x, y, 1, 1, Math.sin(a * 0.7) * 0.16); return; }
+  const big = p.kind === "star" || p.kind === "golden";
+  glow(g, p.x, y, (big ? 46 : 32) + Math.sin(a * 1.6) * 3, ITEM[p.kind][2], 0.62);
+  if (!big && p.kind !== "heart") { g.globalAlpha = 0.5; el(g, p.x, y, 23, 23, al("#ffffff", 0.35)); g.globalAlpha = 1; g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 1.6; g.beginPath(); g.arc(p.x, y, 23, 0, 6.3); g.stroke(); }
+  const k = 1 + Math.sin(a * 1.6) * 0.045;
+  put(g, s, p.x, y, k, k, big ? Math.sin(a * 0.6) * 0.14 : 0);
+}
+export function drawCrate(g: G, x: number, y: number, used: boolean, bump: number, t: number) {
+  const dy = -Math.sin(bump * Math.PI) * 9;
+  const s = cut("obj-caja", 36, "feet", 1) ?? sprite("crate", 44, 44, 22, 38, (k) => { rr(k, -16, -32, 32, 32, 5, vg(k, -32, 0, "#e0a45c", "#b87838", "#80481c")); k.strokeStyle = "#8a5426"; k.lineWidth = 4; k.strokeRect(-13.5, -29.5, 27, 27); paw(k, 0, -17, 8, "#fff2d0"); });
+  if (!used) glow(g, x + 16, y + 16, 27 + Math.sin(t * 3) * 2, "#ffdf90", 0.3);
+  g.globalAlpha = used ? 0.55 : 1;
+  put(g, s, x + 16, y + 33 + dy);
+  g.globalAlpha = 1;
+}
+export function drawCheckpoint(g: G, x: number, y: number, active: boolean, t: number) {
+  const s = cut("obj-bebedero", 62);
+  if (!s) return;
+  shadow(g, x, y + 2, 32, 0.4);
+  if (active) glow(g, x, y - 26, 46 + Math.sin(t * 3) * 3, "#8ff0ff", 0.5);
+  g.globalAlpha = active ? 1 : 0.86;
+  put(g, s, x, y + 2, 1, active ? 1 + Math.sin(t * 4) * 0.015 : 1);
+  g.globalAlpha = 1;
+  if (active) for (let i = 0; i < 4; i++) { const k = (t * 0.8 + i * 0.25) % 1; el(g, x + Math.sin(i * 2.6) * 12 * k, y - 34 - k * 26 + k * k * 24, 2.4 * (1 - k), 2.4 * (1 - k), "#e0faff"); }
+}
+export function drawGoal(g: G, x: number, y: number, t: number) {
+  const s = cut("obj-caseta", 112);
+  if (!s) return;
+  const cx = x + 30;
+  glow(g, cx, y - 50, 120 + Math.sin(t * 2) * 5, "#ffd890", 0.6);
+  shadow(g, cx, y + 2, 66, 0.45);
+  put(g, s, cx, y + 3);
+  for (let i = 0; i < 4; i++) { const k = (t * 0.35 + i * 0.25) % 1; g.globalAlpha = Math.sin(k * Math.PI) * 0.9; put(g, itemSprite("heart"), cx + Math.sin(t * 1.3 + i * 2) * 26, y - 70 - k * 62, 0.42, 0.42); }
+  g.globalAlpha = 1;
+}
+
+/* ---------- Kira ---------- */
+export type Pose = "quieta" | "corre1" | "corre2" | "corre3" | "salta" | "cae" | "golpe" | "duerme";
+const KIRA_H = 52;
+
+export function drawKira(g: G, eng: Engine, t: number) {
+  const cx = eng.px + PW / 2;
+  const feet = eng.py + PH;
+  const fly = eng.mode === "flappy" || eng.mode === "jet";
+  const swim = eng.data.theme.env === "agua" && !fly && eng.mode === "normal";
+  // sombra en el suelo que tenga debajo
+  let floor = Infinity;
+  for (const s of eng.data.solids) if (cx > s.x - 4 && cx < s.x + s.w + 4 && s.y >= feet - 6 && s.y < floor) floor = s.y;
+  for (const p of eng.data.platforms) if (cx > p.x - 4 && cx < p.x + p.w + 4 && p.y >= feet - 6 && p.y < floor) floor = p.y;
+  if (floor < 900) { const k = Math.max(0.2, 1 - (floor - feet) / 300); shadow(g, cx, floor + 2, 26 * k + 6, 0.5 * k); }
+
+  if (eng.data.theme.night) glow(g, cx, feet - 22, 62, "#ffe8b8", 0.42); // se distingue en la oscuridad
+  if (eng.magnetT > 0) for (let i = 0; i < 2; i++) { const k = (t * 1.4 + i * 0.5) % 1; g.strokeStyle = `rgba(255,110,110,${(1 - k) * 0.6})`; g.lineWidth = 2.2; g.beginPath(); g.arc(cx, feet - 20, 52 - k * 24, 0, 6.3); g.stroke(); }
+  if (eng.invuln > 0 && !eng.won && Math.floor(t * 14) % 2 === 0) g.globalAlpha = 0.4;
+
+  {
+    const speed = Math.abs(eng.vx);
+    const running = eng.onGround && (speed > 40 || eng.mode === "dash");
+    let pose: Pose = "quieta";
+    let rot = 0;
+    let sx = 1 + eng.squash * 0.5;
+    let sy = 1 - eng.squash;
+    let dy = 0;
+    if (eng.hurtT > 0.05) { pose = "golpe"; rot = -0.12; }
+    else if (fly) { pose = eng.vy < 40 ? "salta" : "cae"; rot = Math.max(-0.35, Math.min(0.5, eng.vy / 950)); }
+    else if (swim && !eng.onGround) { pose = eng.strokeT > 0.08 || Math.floor(t * 5) % 2 ? "corre2" : "corre1"; rot = Math.max(-0.5, Math.min(0.4, eng.vy / 620)); }
+    else if (!eng.onGround) { pose = eng.vy < 60 ? "salta" : "cae"; rot = Math.max(-0.14, Math.min(0.2, eng.vy / 3400)); }
+    else if (running) {
+      // al trote alterna pasos cortos; a toda velocidad, galope: estirada y recogida
+      const f = (eng.runT * 0.72) % 2;
+      const long = f < 1;
+      pose = speed > 170 ? (long ? "corre1" : "corre2") : long ? "corre3" : "quieta";
+      dy = -Math.sin((f % 1) * Math.PI) * (long ? 5 : 1.5);
+      rot = eng.skid > 0.3 ? -0.16 : long ? -0.05 : 0.05;
+    } else { const k = Math.sin(t * 2.6); sy *= 1 + k * 0.016; sx *= 1 - k * 0.01; }
+    const s = cut(`kira-${pose}`, KIRA_H * ratio(`kira-${pose}`, "kira-quieta"))!;
+    if (eng.wingsT > 0 || eng.mode === "flappy") {
+      const w = cut("obj-alas", 40, "center") ?? itemSprite("wings");
+      put(g, w, cx - eng.face * 5, feet - 34 + dy, eng.face, 1 + Math.sin(t * (fly ? 22 : 13)) * 0.3);
+    }
+    if (eng.mode === "jet") put(g, sprite("jet", 34, 24, 17, 12, (k) => { rr(k, -12, -7, 22, 14, 6, vg(k, -7, 7, "#ffffff", "#c8d4e4", "#7a88a0")); po(k, [10, -5, 16, 0, 10, 5], "#f0533f"); rr(k, -15, -5, 4, 10, 1, "#4a5468"); }), cx - 10, feet - 24);
+    put(g, s, cx + eng.face * 2, feet + 2 + dy, sx * eng.face, sy, rot * eng.face);
+  }
+  g.globalAlpha = 1;
+  if (swim) put(g, sprite("casco", 50, 50, 25, 25, (k) => { el(k, 0, 0, 20, 20, rg(k, 6, -8, 2, 22, "rgba(255,255,255,.55)", "rgba(190,240,255,.16)", "rgba(190,240,255,.34)")); k.strokeStyle = "rgba(255,255,255,.75)"; k.lineWidth = 1.6; k.beginPath(); k.arc(0, 0, 19.5, 0, 6.3); k.stroke(); el(k, 8, -9, 4.4, 2.4, "rgba(255,255,255,.9)", -0.7); }, { raw: true }), cx + eng.face * 13, feet - 37, eng.face, 1);
+  if (eng.shieldT > 0) {
+    const k = 1 + Math.sin(t * 6) * 0.04;
+    put(g, sprite("bubble", 90, 90, 45, 45, (c) => { el(c, 0, 0, 41, 41, rg(c, 0, 0, 22, 41, "rgba(150,255,180,.05)", "rgba(120,240,160,.42)")); c.strokeStyle = "rgba(190,255,200,.95)"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 40, 0, 6.3); c.stroke(); el(c, 17, -22, 9, 4.5, "rgba(255,255,255,.8)", -0.8); }, { raw: true }), cx, feet - 22, k, k);
+  }
+}
+
+/** Nombres de todos los recortes que usa un nivel, para cargarlos antes. */
+export function castFor(th: Theme, boss: BossKind | null): string[] {
+  const list = (Object.keys(CAST) as EnemyType[]).map((t) => castOf(t, th.critters));
+  for (const k of Object.values(ITEM)) list.push(k[0]);
+  list.push("obj-caja", "obj-bebedero", "obj-caseta", "obj-pelota", ...(["quieta", "corre1", "corre2", "corre3", "salta", "cae", "golpe", "duerme"].map((p) => `kira-${p}`)));
+  if (boss) list.push(`jefe-${boss}`, DISGUISE[boss]?.[0] ?? "gato");
+  return [...new Set(list)];
+}

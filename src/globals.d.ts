@@ -1,5 +1,6 @@
 declare module "*.css";
-declare module "*.webp" {
-  const src: string;
-  export default src;
+declare module "virtual:imagenes" {
+  /** Nombre de archivo sin extensión → data URI. */
+  const files: Record<string, string>;
+  export default files;
 }
