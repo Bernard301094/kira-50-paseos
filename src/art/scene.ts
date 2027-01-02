@@ -1,13 +1,15 @@
 // Compone el fotograma: fondo, luz, mundo, personajes, partículas y ambiente.
 import { type Engine, INK_TIME, PH, PW } from "../engine";
-import { type Burrow, TILE, type Zone } from "../level";
+import { type Burrow, TILE, WORLD_H, type Zone } from "../level";
 import { getLang, tr } from "../i18n";
 import type { Theme } from "../themes";
 import {
   castFor, drawBoss, drawBuddy, drawCage, drawCheckpoint, drawCrate, drawEnemy, drawFamily, drawGoal, drawHero, drawPeek, drawPickup, drawPicnic, drawPuddle, drawShot, drawWaiting, inArms,
 } from "./actors";
 import { type Backdrop, backdropName, drawBackdrop, makeBackdrop } from "./backdrop";
-import { loadImage } from "./images";
+import type { Zap } from "../ataques";
+import { drawStatus, drawTravShot, drawZap } from "./ataques";
+import { keepOnly, loadImage } from "./images";
 import { al, canvas, clearSprites, ctx2d, dark, el, type G, glow, hash, heart, hg, li, light, mix, pa, paw, po, put, resolution, rg, rr, setResolution, sprite, star, TAU, vg } from "./paint";
 import { drawHazard, drawPlatform, drawSpring, drawWheel } from "./props";
 import { Terrain } from "./terrain";
@@ -21,6 +23,8 @@ export class Scene {
   private rays: HTMLCanvasElement | null = null;
   private ambient: Ambient = "motas";
   private res = 0;
+  /** false en modo ahorro: sin rayos de luz ni plantas delante. */
+  rich = true;
 
   private constructor(private eng: Engine) {}
 
@@ -29,7 +33,9 @@ export class Scene {
     const s = new Scene(eng);
     const th = eng.data.theme;
     clearSprites();
-    await Promise.all([loadImage(backdropName(th)), ...castFor(th, eng.data.arena?.boss ?? null, !!eng.data.arena || !!eng.data.picnic).map(loadImage)]);
+    const cast = [backdropName(th), ...castFor(eng.data.level, [...new Set(eng.data.enemies.map((e) => e.type))], eng.data.arena?.boss ?? null, !!eng.data.arena || !!eng.data.picnic)];
+    keepOnly(cast);
+    await Promise.all(cast.map(loadImage));
     s.back = await makeBackdrop(eng.data.level);
     s.ambient = ambientOf(th, s.back.index);
     s.fit(w, h, dpr);
@@ -39,11 +45,19 @@ export class Scene {
     return s;
   }
 
+  /** Al salir del nivel se devuelve toda la memoria de los dibujos. */
+  free() {
+    this.terrain.free(); clearSprites(); keepOnly([]);
+    for (const c of [this.back.tile, this.vignette, this.rays, this.dark?.c, this.inkArt?.spots, this.inkArt?.mask]) if (c) c.width = c.height = 0;
+  }
+
   /** Recalcula la nitidez si cambia el tamaño de la pantalla. */
   fit(w: number, h: number, dpr: number) {
     setResolution(Math.min(3, baseScale(w, h) * dpr));
     this.vignette = null;
-    if (this.res !== resolution()) { this.res = resolution(); this.terrain = new Terrain(this.eng.data); }
+    if (this.res !== resolution()) { this.res = resolution(); this.terrain?.free(); this.terrain = new Terrain(this.eng.data); }
+    // en horizontal nunca se ve por debajo del borde del mundo: no hace falta pintarlo
+    this.terrain.setBottom(h / baseScale(w, h) < 440 ? WORLD_H * TILE + 50 : 690);
   }
 
   draw(g: G, w: number, h: number, dpr: number) {
@@ -56,7 +70,7 @@ export class Scene {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalAlpha = 1;
     drawBackdrop(g, this.back, w, h, eng.camX, eng.camY, scale);
-    this.light(g, w, h, t);
+    if (this.rich) this.light(g, w, h, t);
     this.particlesBehind(g, w, h, t);
 
     /* ----- mundo ----- */
@@ -75,7 +89,7 @@ export class Scene {
     for (const z of data.zones) if (seen(z.entryX, z.x2 - z.entryX)) drawZone(g, z, th, t);
     for (const b of data.burrows) if (seen(b.x)) drawBurrow(g, b, t, eng.burrowT && Math.abs(eng.px + PW / 2 - b.x) < 24 ? eng.burrowT / 0.75 : 0);
     data.platforms.forEach((p, i) => { if (p.kind === "orbit" && data.platforms[i - 1]?.baseX !== p.baseX && seen(p.baseX - 120, 320)) drawWheel(g, p, th, t); });
-    for (const p of data.platforms) if (seen(p.x, p.w)) drawPlatform(g, p, th, t);
+    for (const p of data.platforms) if (p.kind === "moving" || p.kind === "ferry" ? seen(p.baseX, p.w + (p.axis === "x" ? p.range : 0)) : seen(p.x, p.w)) drawPlatform(g, p, th, t);
     for (const s of data.springs) if (seen(s.x)) drawSpring(g, s, th);
     for (const c of data.checkpoints) if (seen(c.x)) drawCheckpoint(g, c.x, c.y, c.active, t);
     if (data.picnic && seen(data.picnic.x - 130, 260)) drawPicnic(g, eng, t);
@@ -89,17 +103,21 @@ export class Scene {
     for (const z of data.hazards) if (seen(z.x - 60, 120)) drawHazard(g, z, t, th);
     if (data.arena && seen(data.arena.x1, data.arena.x2 - data.arena.x1)) { drawGate(g, eng, th, t); drawCage(g, eng, t); }
     for (const p of data.pickups) if (!p.taken && seen(p.x)) drawPickup(g, p, t);
-    for (const e of data.enemies) if (e.alive && seen(e.x, e.w)) drawEnemy(g, e, t, th);
+    // las ondas, estallidos y géiseres de un travieso van por detrás de él
+    const back = (z: Zap) => z.warn <= 0 && (z.shape === "anillo" || (z.id > 0 && z.shape !== "chorro"));
+    for (const z of eng.zaps) if (back(z) && seen(z.x - z.size, z.size * 2)) drawZap(g, z, t, z.y);
+    for (const e of data.enemies) if (e.alive && seen(e.x, e.w)) drawEnemy(g, e, t, data.level);
     if (eng.boss && data.arena && seen(eng.boss.x, eng.boss.w)) drawBoss(g, eng.boss, t, data.arena.groundY);
     if (data.arena) for (const d of eng.puddles) drawPuddle(g, d, t, data.arena.groundY);
-    for (const s of eng.shots) drawShot(g, s, t, th, data.arena?.groundY ?? 0);
+    for (const z of eng.zaps) if (!back(z) && seen(z.x - z.size, z.size * 2)) drawZap(g, z, t, z.y);
+    for (const s of eng.shots) if (s.kind === "trav") drawTravShot(g, s, t); else drawShot(g, s, t, th, data.arena?.groundY ?? 0);
     if (eng.buddy) drawBuddy(g, eng, eng.buddy, t);
-    if (!inArms(eng)) drawHero(g, eng, t);
+    if (!inArms(eng)) { drawHero(g, eng, t); drawStatus(g, eng, t); }
     drawParticles(g, eng);
     g.restore();
 
     /* ----- delante de todo ----- */
-    this.foreground(g, w, h, t);
+    if (this.rich) this.foreground(g, w, h, t);
     if (th.night || th.env !== "aire") this.night(g, w, h, scale);
     if (eng.mode !== "normal") speedLines(g, w, h, t, eng.mode === "dash");
     if (eng.zoneFlash > 0) { g.fillStyle = `rgba(255,255,255,${eng.zoneFlash ** 2 * 0.22})`; g.fillRect(0, 0, w, h); }
@@ -234,6 +252,7 @@ export class Scene {
     g.globalAlpha = 1;
   }
 
+  private dark: { c: HTMLCanvasElement; key: string } | null = null;
   private night(g: G, w: number, h: number, scale: number) {
     const { eng } = this;
     const th = eng.data.theme;
@@ -241,8 +260,14 @@ export class Scene {
     const y = (eng.py + PH / 2 - eng.camY) * scale;
     const c = th.env === "agua" ? "#062a48" : "#0e0a30";
     const a = th.night ? (th.env === "aire" ? 0.42 : 0.34) : 0.2;
-    g.fillStyle = rg(g, x, y, 60 * scale, Math.max(w, h) * 0.62, al(c, 0), al(c, a * 0.6), al(c, a));
-    g.fillRect(0, 0, w, h);
+    // El degradado se pinta una vez en una textura pequeña y se mueve: calcularlo en cada cuadro es caro.
+    const r = Math.max(w, h) * 0.62, key = `${w}|${h}|${scale.toFixed(2)}`;
+    if (!this.dark || this.dark.key !== key) {
+      const S = 256, k = ctx2d(canvas(S, S));
+      k.fillStyle = rg(k, S / 2, S / 2, (60 * scale / r) * (S / 4), S / 4, al(c, 0), al(c, a * 0.6), al(c, a)); k.fillRect(0, 0, S, S);
+      this.dark = { c: k.canvas, key };
+    }
+    g.drawImage(this.dark.c, x - r * 2, y - r * 2, r * 4, r * 4);
   }
 }
 

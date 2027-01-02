@@ -1,8 +1,10 @@
 // Personajes: recortes ilustrados movidos como marionetas (balanceo, estirar y
 // aplastar).
 import { type Boss, type Buddy, CAGE_HIGH, cageX, type Engine, FAVORITE, type Hero, type Human, otherHero, PH, PUDDLE_LIFE, type Puddle, PW, RESCUE_LEVEL, seatX, type Shot } from "../engine";
+import { attackOf, grown, hidden, isAir } from "../ataques";
 import type { Enemy, EnemyType, Pickup } from "../level";
-import type { BossKind, CritterKind, Theme } from "../themes";
+import { type BossKind, chapterOf, type Theme } from "../themes";
+import { worst } from "../traviesos";
 import { imageNow } from "./images";
 import { al, dark, el, type G, glow, light, li, pa, paw, po, put, rg, rr, shadow, sprite, type Sprite, star, vg } from "./paint";
 import { codeItem } from "./props";
@@ -11,7 +13,7 @@ import { codeItem } from "./props";
 function cut(name: string, h: number, anchor: "feet" | "center" = "feet", ink = 0): Sprite | null {
   const img = imageNow(name);
   if (!img) return null;
-  const w = (img.naturalWidth / img.naturalHeight) * h;
+  const w = (img.width / img.height) * h;
   const m = 1 + ink;
   return sprite(`img${name}${h}${anchor}`, w + m * 2, h + m * 2, w / 2 + m, anchor === "feet" ? h + m : h / 2 + m, (g) => {
     g.imageSmoothingQuality = "high";
@@ -21,50 +23,53 @@ function cut(name: string, h: number, anchor: "feet" | "center" = "feet", ink = 
 /** Alto de un recorte respecto a otro de la misma lámina, para no cambiar de talla. */
 function ratio(name: string, base: string): number {
   const a = imageNow(name), b = imageNow(base);
-  return a && b ? a.naturalHeight / b.naturalHeight : 1;
+  return a && b ? a.height / b.height : 1;
 }
 
 /* ---------- traviesos ---------- */
-type Cast = Partial<Record<CritterKind, string>> & { classic: string };
-const CAST: Record<EnemyType, Cast> = {
-  walker: { classic: "gato", beach: "cangrejo", night: "gatonegro", snow: "pinguino", sea: "cangrejo", robot: "perrobot", space: "baba", jungle: "mono", dino: "tricera" },
-  flyer: { classic: "abeja", beach: "gaviota", night: "murcielago", snow: "gaviota", sea: "medusa", robot: "dron", space: "platillo", dino: "ptero", jungle: "abeja" },
-  swooper: { classic: "paloma", beach: "gaviota", night: "buho", snow: "gaviota", sea: "tiburon", robot: "dron", space: "platillo", dino: "ptero", jungle: "ptero" },
-  bomber: { classic: "paloma", beach: "gaviota", night: "buho", snow: "gaviota", sea: "medusa", robot: "dron", space: "platillo", dino: "ptero", jungle: "buho" },
-  spiky: { classic: "erizo", beach: "globo", sea: "globo", robot: "robopincho", space: "robopincho", dino: "anquilo", jungle: "anquilo" },
-  jumper: { classic: "rana", jungle: "mono", robot: "roboresorte", space: "baba", sea: "pulpito", beach: "rana", snow: "pinguino" },
-  charger: { classic: "cabra", dino: "tricera", jungle: "tricera", sea: "tiburon", robot: "perrobot", space: "escarabajo" },
-  shooter: { classic: "ardilla", beach: "pulpito", sea: "pulpito", jungle: "camaleon", dino: "camaleon", night: "camaleon", robot: "canon", space: "canon" },
-  roller: { classic: "armadillo", beach: "tortuga", sea: "tortuga", robot: "escarabajo", space: "escarabajo" },
-};
-const TALL: Partial<Record<EnemyType, number>> = { charger: 42, shooter: 42, walker: 38, jumper: 36, spiky: 34, roller: 34, flyer: 36, swooper: 36, bomber: 38 };
-const castOf = (t: EnemyType, c: CritterKind) => CAST[t][c] ?? CAST[t].classic;
+/** Cada capítulo tiene sus nueve: trav-<capítulo>-<tipo>. */
+const travName = (level: number, t: EnemyType) => `trav-${String(chapterOf(level) + 1).padStart(2, "0")}-${t}`;
+/** Alto de cada uno: los muy alargados se dibujan más bajos para que todos pesen parecido. */
+function travTall(name: string): number {
+  const img = imageNow(name), a = img ? img.width / img.height : 1;
+  return Math.max(28, Math.min(47, Math.sqrt(1720 / a)));
+}
 
-export function drawEnemy(g: G, e: Enemy, t: number, th: Theme) {
-  const s = e.minion ? cut("gatonegro", 36) : cut(castOf(e.type, th.critters), TALL[e.type] ?? 36);
-  const air = e.type === "flyer" || e.type === "swooper" || e.type === "bomber";
-  const cx = e.x + e.w / 2;
-  const by = e.y + e.h;
-  const dir = e.vx >= 0 ? 1 : -1;
-  if (!s) return;
-  if (!air) shadow(g, cx, by + 2, e.w * 0.72, 0.38);
-  const q = e.squash * 0.24;
-  if (air) {
-    const flap = Math.sin(e.t * 13);
-    put(g, s, cx, by + 7 + flap * 1.6, dir * (1 - flap * 0.05 + q), 1 + flap * 0.07 - q, dir * (0.05 + Math.sin(e.t * 3) * 0.06));
-  } else if (e.type === "roller" && e.cool < 0) {
-    const c = cut(castOf(e.type, th.critters), 32, "center")!;
-    put(g, c, cx, by - 14, dir, 1, (dir * -e.cool * 15));
-    for (let i = 1; i < 4; i++) li(g, [cx - dir * (16 + i * 6), by - 6 - i * 6, cx - dir * (28 + i * 8), by - 6 - i * 6], "rgba(255,255,255,.55)", 2);
-  } else if (e.type === "jumper") {
-    const k = Math.max(-0.16, Math.min(0.16, -e.vy / 3600));
-    put(g, s, cx, by + 1, dir * (1 - k + q), 1 + k - q, (e.vy / 2600) * dir);
-  } else {
-    const pace = e.type === "shooter" ? 3 : 7 + Math.abs(e.vx) * 0.05;
-    const a = Math.sin(e.t * pace);
-    put(g, s, cx, by + 1 - Math.abs(a) * (e.type === "shooter" ? 0.8 : 2.4), dir * (1 + Math.abs(a) * 0.03 + q), 1 - Math.abs(a) * 0.03 - q, e.type === "shooter" ? 0 : a * 0.07);
+export function drawEnemy(g: G, e: Enemy, t: number, level: number) {
+  const name = e.minion ? "gatonegro" : travName(level, e.type), tall = e.minion ? 36 : travTall(name);
+  const a = attackOf(level, e), cx = e.x + e.w / 2, by = e.y + e.h, air = isAir(e), m = a.move.k, go = e.act === 2;
+  const roll = go && (m === "rueda" || (m === "circulo" && !air));
+  if (hidden(e, a)) {
+    if (m === "topo") { const k = Math.sin(t * 40) * 1.5; el(g, cx, e.floor + 1, 22, 7, "#5e3c1e"); for (const d of [-10, 0, 10]) el(g, cx + d + k, e.floor - 4 - Math.abs(Math.sin(t * 22 + d)) * 4, 6.5, 5, d ? "#8a5c34" : "#a8794a"); }
+    return;
   }
-  if (e.type === "shooter" && e.cool < 0.35 && e.cool > 0) star(g, cx + dir * 18, by - 24, 6, "#ffe066", t * 9);
+  const s = cut(name, tall, roll ? "center" : "feet");
+  if (!s) return;
+  if (!air && e.y > e.homeY - 120) shadow(g, cx, e.floor + 2, e.w * 0.8, 0.36 * Math.max(0.3, 1 - (e.homeY - e.y) / 140));
+  const dir = e.dir, q = e.squash * 0.22, big = grown(e, a), danger = worst(a);
+  let sx = dir * (1 + q), sy = 1 - q, rot = 0, ox = 0, oy = 1;
+  if (e.act === 1) { // se encoge y tiembla; los letales, además, brillan en rojo
+    ox = Math.sin(t * 54) * (danger === 2 ? 2.2 : 1.3); sx *= 1.1; sy *= 0.86; rot = -0.07 * dir;
+    if (danger === 2) glow(g, cx, by - tall * 0.5, tall * (0.9 + Math.sin(t * 20) * 0.12), "#ff2a2a", 0.75);
+  } else if (roll) { put(g, s, cx, by - (tall * big) / 2, dir * big, big, dir * e.actT * (m === "rueda" ? 15 : 11)); return; }
+  else if (go) {
+    if (m === "salto" || m === "aplasta" || m === "topo") { const k = Math.max(-0.2, Math.min(0.2, -e.vy / 2600)); sx *= 1 - k; sy *= 1 + k; rot = -Math.max(-0.3, Math.min(0.3, -e.vy / 1500)) * dir; }
+    else if (m === "carrera" || m === "picotazos") { rot = 0.1 * dir; sx *= 1.09; for (let i = 1; i < 4; i++) li(g, [cx - dir * (20 + i * 7), by - 4 - i * 8, cx - dir * (34 + i * 9), by - 4 - i * 8], danger === 2 ? "rgba(255,110,80,.8)" : "rgba(255,255,255,.6)", 2.2); }
+    else if (m === "picada") rot = Math.max(-0.6, Math.min(0.6, e.vy / 420)) * dir;
+    else if (m === "mece") rot = Math.sin(e.actT * 12.6) * 0.3;
+    else if (m === "quieto") { const k = Math.max(0, 1 - e.actT * 4); sx *= 1 + k * 0.2; sy *= 1 - k * 0.12; ox = -dir * k * 5; } // retroceso
+  } else if (air) { const f = Math.sin(e.t * 12); sx *= 1 - f * 0.05; sy *= 1 + f * 0.06; rot = dir * (0.04 + Math.sin(e.t * 3) * 0.05); oy = 5; }
+  else if (e.type === "jumper") { const k = Math.max(-0.14, Math.min(0.14, -e.vy / 2600)); sx *= 1 - k; sy *= 1 + k; }
+  else { const w = Math.sin(e.t * (6 + Math.abs(e.vx) * 0.05)); oy -= Math.abs(w) * 2.4; rot = w * 0.06; }
+  put(g, s, cx + ox, by + oy, sx, sy, rot);
+  if (e.act === 1) alarm(g, cx, by - tall - 8, danger, t);
+}
+/** El aviso: blanco si solo molesta, amarillo si quita un corazón y doble rojo si es letal. */
+function alarm(g: G, x: number, y: number, danger: 0 | 1 | 2, t: number) {
+  const k = 1 + Math.sin(t * 26) * 0.14, c = danger === 2 ? "#ff3a2c" : danger ? "#ffcf2e" : "#ffffff";
+  g.save(); g.translate(x, y); g.scale(k, k);
+  for (const d of danger === 2 ? [-5.5, 5.5] : [0]) { rr(g, d - 4.4, -18, 8.8, 14.5, 4, "#3a1a10"); el(g, d, 0.5, 4.6, 4.6, "#3a1a10"); rr(g, d - 2.6, -16.2, 5.2, 11, 2.6, c); el(g, d, 0.5, 2.9, 2.9, c); }
+  g.restore();
 }
 
 /* ---------- jefes ---------- */
@@ -166,13 +171,8 @@ export function drawShot(g: G, s: Shot, t: number, th: Theme, groundY: number) {
     put(g, sprite("roca", 36, 36, 18, 18, (k) => { pa(k, "M-12 -5 L-4 -13 L9 -10 L13 1 L7 12 L-6 11 L-13 4 Z", vg(k, -13, 12, "#c9c3b0", "#8a8474", "#57524a"), "#2f2922", 2.4); li(k, [-5, -6, 2, -1, -1, 6], "#ffb04a", 2.2); }), s.x, s.y, 1, 1, s.rot * 1.4);
     return;
   }
-  const skin = s.kind === "nut" ? (th.critters === "robot" || th.critters === "space" ? "bolt" : th.critters === "sea" || th.critters === "beach" ? "ink" : "nut") : s.boss ? "boss" : "bomb";
-  put(g, sprite("shot" + skin + th.accent, 40, 40, 20, 20, (k) => {
-    if (skin === "nut") { el(k, 0, 2, 7, 8, rg(k, 2, -1, 1, 11, "#f0c080", "#b87838", "#70401a")); pa(k, "M-8 0 Q-7 -9 0 -9 Q7 -9 8 0 Q0 -3 -8 0 Z", "#6a4422"); rr(k, -1, -12, 2, 4, 1, "#6a4422"); }
-    else if (skin === "ink") { el(k, 0, 0, 8, 8, rg(k, 2, -3, 1, 10, "#a88ae0", "#54388a", "#2c1a52")); el(k, 2.5, -3, 2, 1.4, "#fff"); }
-    else if (skin === "bolt") { el(k, 0, 0, 8, 8, rg(k, 0, 0, 1, 9, "#ffffff", "#8ff0ff", "#28a0e0")); }
-    else if (skin === "bomb") { el(k, 0, 1, 8.5, 8.5, rg(k, 3, -3, 1, 12, "#8a90a8", "#3c4058", "#1c1c30")); rr(k, -2.5, -10, 5, 4, 1, "#b08a50"); star(k, 2, -12, 4.5, "#ffb83a"); el(k, 3, -2, 2, 1.5, "#fff"); }
-    else { star(k, 0, 0, 15, rg(k, 3, -4, 1, 16, "#ffe6a0", th.accent, dark(th.accent, 0.4)), 0, 0.72, 8); el(k, 0, 0, 7, 7, light(th.accent, 0.5)); paw(k, 0, 0, 4, dark(th.accent, 0.4)); }
+  put(g, sprite("shotboss" + th.accent, 40, 40, 20, 20, (k) => {
+    star(k, 0, 0, 15, rg(k, 3, -4, 1, 16, "#ffe6a0", th.accent, dark(th.accent, 0.4)), 0, 0.72, 8); el(k, 0, 0, 7, 7, light(th.accent, 0.5)); paw(k, 0, 0, 4, dark(th.accent, 0.4));
   }), s.x, s.y, 1, 1, s.rot);
 }
 
@@ -401,8 +401,8 @@ export function drawPeek(g: G, eng: Engine, x: number, y: number, t: number) {
   const s = sprite(`asoma${who}`, 34, 32, 17, 30, (k) => {
     k.imageSmoothingQuality = "high";
     const [sx, sy, sw, sh] = who === "nina" ? [0.48, 0, 0.52, 0.41] : [0.44, 0, 0.56, 0.37];
-    const w = 31, h = (w * sh * img.naturalHeight) / (sw * img.naturalWidth);
-    k.drawImage(img, sx * img.naturalWidth, sy * img.naturalHeight, sw * img.naturalWidth, sh * img.naturalHeight, -w / 2, -h, w, h);
+    const w = 31, h = (w * sh * img.height) / (sw * img.width);
+    k.drawImage(img, sx * img.width, sy * img.height, sw * img.width, sh * img.height, -w / 2, -h, w, h);
   }, { raw: true });
   const up = 0.5 + Math.sin(t * 2.2 + x) * 0.5;
   glow(g, x, y - 8, 34, "#ff9ec0", 0.55);
@@ -441,8 +441,8 @@ export function drawHero(g: G, eng: Engine, t: number) {
 }
 
 /** Nombres de todos los recortes que usa un nivel, para cargarlos antes. */
-export function castFor(th: Theme, boss: BossKind | null, people: boolean): string[] {
-  const list = (Object.keys(CAST) as EnemyType[]).map((t) => castOf(t, th.critters));
+export function castFor(level: number, kinds: EnemyType[], boss: BossKind | null, people: boolean): string[] {
+  const list = kinds.map((t) => travName(level, t));
   for (const k of Object.values(ITEM)) list.push(k[0]);
   list.push("obj-caja", "obj-bebedero", "obj-caseta", "obj-pelota", "nina-sentada");
   for (const p of ["quieta", "corre1", "corre2", "corre3", "salta", "cae", "golpe"]) list.push(`kira-${p}`, `nina-${p}`);

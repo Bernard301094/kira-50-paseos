@@ -6,7 +6,7 @@ import { baseScale, Scene } from "./art/scene";
 import { DEFAULT as VOLUMES, loadVolumes, Output, saveVolumes, type Vol, type Volumes } from "./audio";
 import { createEngine, type Engine, FAVORITE, type Hero, HERO_NAME, type Mode, otherHero, PLAY_NINA_LEVEL, revive, updateEngine } from "./engine";
 import { getLang, type Lang, LANG_TAG, LANGS, setLang, tr, trName, type Txt } from "./i18n";
-import { buzz, type Controls, goFull, isTouch, keepAwake, loadControls, saveControls } from "./phone";
+import { buzz, type Controls, GFX, goFull, isTouch, keepAwake, loadControls, saveControls } from "./phone";
 import { clearProgress, guessLang, loadHero, loadLang, loadMuted, loadProgress, ninaFree, ninaPlays, saveHero, type Progress, saveLang, saveMark, saveMuted, unlockedLevel } from "./progress";
 import { chapterSong, COVER_SONG, FINAL_SONG, Music } from "./musica";
 import { Sfx } from "./sfx";
@@ -166,7 +166,8 @@ function Menu({ lang, onLang, hero, onHero, controls, onControls, progress, soun
 function Help({ onClose }: { onClose: () => void }) {
   const rows: [Txt, Txt][] = [
     ["Correr y saltar", "El pulgar izquierdo mueve y el derecho salta, en cualquier punto de su mitad de la pantalla. Mantén pulsado para llegar más alto. Con teclado: flechas o A y D, y espacio."],
-    ["Traviesos", "Cáeles encima. Los que tienen pinchos no se pueden pisar."],
+    ["Traviesos", "Son 90 y cada uno ataca a su manera. Cáeles encima, menos a los de pinchos. El «!» avisa: blanco, solo molesta; amarillo, quita un corazón; «!!» rojo, quita dos."],
+    ["Plataformas", "Las del carril se mueven. Las de la flecha arrancan al subirte. Las agrietadas se desploman: no te pares en ellas."],
     ["Estrellas", "Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes."],
     ["Hueso de oro", "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar."],
     ["Jefes", "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo, y desde el sexto tienen un poder propio."],
@@ -188,12 +189,14 @@ function Help({ onClose }: { onClose: () => void }) {
 
 function Setup({ value, onChange, onClose }: { value: Controls; onChange: (c: Controls) => void; onClose: () => void }) {
   return (
-    <Card title={tr("Controles")} wide>
-      <div className="grid gap-4 sm:grid-cols-2">
+    <Card title={tr("Controles")} wide="extra">
+      <div className="grid gap-4 sm:grid-cols-2 landscape:grid-cols-3 landscape:gap-x-5 landscape:gap-y-3">
         <Pick label="Movimiento" value={value.move} options={[["flechas", "Flechas"], ["palanca", "Palanca"]]} onPick={(move) => onChange({ ...value, move })}
           note={tr(value.move === "flechas" ? "Puedes deslizar el pulgar de una a otra sin levantarlo." : "Aparece donde apoyas el pulgar izquierdo.")} />
         <Pick label="Tamaño" value={value.size} options={[[0, "Chico"], [1, "Normal"], [2, "Grande"]]} onPick={(size) => onChange({ ...value, size })} />
         <Pick label="Vibración" value={value.buzz} options={[[true, "Sí"], [false, "No"]]} onPick={(b) => { onChange({ ...value, buzz: b }); buzz(b, 30); }} />
+        <Pick label="Consumo" value={value.gfx} options={[[0, "Ahorro"], [1, "Normal"], [2, "Máximo"]]} onPick={(gfx) => onChange({ ...value, gfx })}
+          note={tr(value.gfx === 0 ? "Gasta menos batería; se ve algo menos nítido." : value.gfx === 1 ? "Equilibrio entre batería y calidad." : "Más nítido y fluido, pero gasta mucho más.")} />
         <Pick label="Pantalla" value={value.wide} options={[[true, "Horizontal"], [false, "Libre"]]} onPick={(wide) => onChange({ ...value, wide })} />
       </div>
       <Btn main onClick={onClose}>{tr("Listo")}</Btn>
@@ -253,7 +256,7 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
             const first = ci * 10 + 1;
             const locked = first > next;
             return (
-              <section key={c.name} ref={chapterOf(next) === ci ? here : undefined} className="relative h-72 overflow-hidden rounded-3xl border-[3px] border-[var(--tinta)] bg-cover bg-center"
+              <section key={c.name} ref={chapterOf(next) === ci ? here : undefined} className="relative h-72 overflow-hidden rounded-3xl [contain-intrinsic-size:auto_288px] [content-visibility:auto] border-[3px] border-[var(--tinta)] bg-cover bg-center"
                 style={{ backgroundImage: `url(${chapterImage(ci)})` }}>
                 {locked && <div className="absolute inset-0 bg-[#1b2c3c]/70" />}
                 <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
@@ -337,6 +340,10 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
   mute.current = sound.onMute;
   const shake = useRef(controls.buzz);
   shake.current = controls.buzz;
+  const gfx = useRef(controls.gfx);
+  gfx.current = controls.gfx;
+  const wakeRef = useRef<(() => void) | null>(null);
+  useEffect(() => { wakeRef.current?.(); }, [overlay, controls.gfx]);
 
   const jump = useCallback((on: boolean) => { if (on && !input.current.jump) input.current.jumpQueued = true; input.current.jump = on; }, []);
   const steer = useCallback((d: -1 | 0 | 1) => { input.current.left = d < 0; input.current.right = d > 0; }, []);
@@ -395,11 +402,15 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
     let last = 0;
     let stop = false;
     let w = 0, h = 0, dpr = 1;
-    let sharp = 2; // tope de nitidez: baja solo si el celular no llega a 45 fps
+    let sharp: number = GFX[gfx.current].sharp; // tope de nitidez: baja solo si el celular no da abasto
+    let fps: number = GFX[gfx.current].fps;
+    let due = 0; // momento del próximo cuadro: una pantalla de 120 Hz no obliga a dibujar 120
+    let calm = 0; // segundos desde que terminó el nivel
     let avg = 0.016, slowFrames = 0;
     let endSec = 0; // el reloj se para al llegar a la caseta
     let feel = { hearts: eng.hearts, hurt: 0, boss: eng.boss?.hp ?? 0 }; // para vibrar con los golpes
     const measure = () => {
+      if (stop) return;
       const r = box.getBoundingClientRect();
       w = Math.max(280, r.width); h = Math.max(240, r.height);
       dpr = Math.min(sharp, window.devicePixelRatio || 1);
@@ -407,7 +418,14 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       scene?.fit(w, h, dpr);
     };
     measure();
-    const ro = new ResizeObserver(measure);
+    /** Despierta el bucle: al seguir jugando, al girar la pantalla o para dibujar la pausa. */
+    const wake = () => { if (!raf && !stop) { last = performance.now(); due = 0; raf = requestAnimationFrame(frame); } };
+    wakeRef.current = () => {
+      const q = GFX[gfx.current];
+      if (q.fps !== fps) { fps = q.fps; sharp = q.sharp; avg = 1 / fps; measure(); if (scene) scene.rich = q.light; }
+      wake();
+    };
+    const ro = new ResizeObserver(() => { measure(); wake(); });
     ro.observe(box);
 
     const win = () => {
@@ -418,16 +436,24 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       setTimeout(() => { if (!stop) { setResult(r); setOverlay("complete"); } }, 1100);
     };
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      if (!scene) return;
+      raf = 0;
+      if (!scene || stop) return;
+      const ov = overlayRef.current;
+      // Con la partida parada no cambia nada: se dibuja una vez y el bucle se duerme.
+      const live = ov === "none" || (ov === "complete" && eng.won && calm < 3.5);
+      if (live) {
+        raf = requestAnimationFrame(frame);
+        if (now < due - 1.5) return;
+        due = now - due > 50 ? now + 1000 / fps : due + 1000 / fps;
+      }
       const raw = (now - last) / 1000;
       let dt = Math.min(0.034, Math.max(0.001, raw));
       last = now;
       if (raw < 0.2) avg += (raw - avg) * 0.05;
-      slowFrames = avg > 0.0222 ? slowFrames + 1 : 0;
+      slowFrames = avg > Math.max(0.0222, 1.4 / fps) ? slowFrames + 1 : 0;
       if (slowFrames > 90 && sharp > 1 && dpr > 1) { sharp = Math.max(1, Math.min(sharp, dpr) - 0.5); slowFrames = -60; avg = 0.016; measure(); }
-      const ov = overlayRef.current;
-      if (ov === "none" || (ov === "complete" && eng.won)) {
+      if (live) {
+        if (ov === "complete") calm += dt;
         if (eng.slow > 0) { eng.slow -= dt; dt *= 0.3; } // cámara lenta al golpear a un jefe
         const s = baseScale(w, h) * eng.zoom;
         if (eng.won) { input.current = NO_INPUT(); }
@@ -455,15 +481,15 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       const s = await Scene.load(eng, w, h, dpr);
       if (stop) return;
       s.fit(w, h, dpr); // la pantalla pudo girar mientras cargaba
+      s.rich = GFX[gfx.current].light;
       scene = s;
       last = performance.now();
       setOverlay("none");
       music.prepare([...(eng.data.zones.length ? ["musica-zona"] : []), ...(eng.data.arena ? ["musica-jefe"] : eng.data.picnic ? ["musica-picnic"] : [])]);
       t1 = window.setTimeout(() => setIntro(false), 2600);
     })();
-    raf = requestAnimationFrame(frame);
     (window as unknown as { __kira?: unknown }).__kira = { eng, music, sfx, inputNow: () => input.current };
-    return () => { stop = true; cancelAnimationFrame(raf); clearTimeout(t1); ro.disconnect(); };
+    return () => { stop = true; scene?.free(); cv.width = cv.height = 0; wakeRef.current = null; cancelAnimationFrame(raf); clearTimeout(t1); ro.disconnect(); };
   }, [level, sfx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resume = () => { void goFull(controls.wide); input.current = NO_INPUT(); setOverlay("none"); };
@@ -588,10 +614,10 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
 function Row({ ok, gold, children }: { ok: boolean; gold?: boolean; children: ReactNode }) {
   return <li className="flex items-center gap-2">{gold ? <BoneIcon className={`h-6 w-6 ${ok ? "" : "opacity-35 grayscale"}`} gold /> : <StarIcon on={ok} size={24} />}<span>{children}</span></li>;
 }
-function Card({ title, note, wide, tight, children }: { title: string; note?: string; wide?: boolean; tight?: boolean; children: ReactNode }) {
+function Card({ title, note, wide, tight, children }: { title: string; note?: string; wide?: boolean | "extra"; tight?: boolean; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#1b1224]/55 p-4">
-      <div role="dialog" aria-modal="true" aria-label={title} className={`anim-pop max-h-full w-full overflow-y-auto rounded-[28px] border-4 border-[var(--tinta)] bg-[var(--papel)] p-5 ${wide ? "max-w-2xl" : tight ? "max-w-sm landscape:max-w-xl landscape:py-3" : "max-w-sm"}`}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`anim-pop max-h-full w-full overflow-y-auto rounded-[28px] border-4 border-[var(--tinta)] bg-[var(--papel)] p-5 ${wide === "extra" ? "max-w-2xl landscape:max-w-4xl landscape:py-3" : wide ? "max-w-2xl" : tight ? "max-w-sm landscape:max-w-xl landscape:py-3" : "max-w-sm"}`}>
         <h2 className="text-center text-[28px] font-black leading-tight">{title}</h2>
         {note && <p className="mt-1 text-center text-base font-semibold leading-snug text-[var(--tinta-suave)]">{note}</p>}
         <div className={`mt-4 flex flex-col gap-3 ${tight ? "landscape:mt-2 landscape:gap-2.5" : ""}`}>{children}</div>

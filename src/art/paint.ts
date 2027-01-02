@@ -160,10 +160,11 @@ const sprites = new Map<string, Sprite>();
 export function setResolution(r: number) {
   const q = Math.round(r * 8) / 8;
   if (q === res) return;
-  res = q; sprites.clear();
+  res = q; clearSprites();
 }
 export const resolution = () => res;
-export const clearSprites = () => sprites.clear();
+/** Borra los sprites. Poner el lienzo a cero libera su memoria al momento, sin esperar al navegador. */
+export function clearSprites() { for (const s of sprites.values()) s.c.width = s.c.height = 0; sprites.clear(); for (const c of [sA, sB]) if (c) c.width = c.height = 0; }
 
 let sA: HTMLCanvasElement | null = null;
 let sB: HTMLCanvasElement | null = null;

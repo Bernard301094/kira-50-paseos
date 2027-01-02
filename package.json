@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "bot": "bun tools/bot.ts",
     "secretos": "bun tools/secretos.ts",
-    "idiomas": "bun tools/idiomas.ts"
+    "idiomas": "bun tools/idiomas.ts",
+    "traviesos": "bun tools/traviesos.ts"
   },
   "type": "module",
   "version": "2.0.0"

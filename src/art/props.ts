@@ -1,6 +1,6 @@
 // Piezas del escenario dibujadas por código: bloques, tablas, pinchos,
 // obstáculos de vuelo, trampolines y peligros.
-import { blinkOn, DROP_TELL, fireHeight } from "../engine";
+import { blinkOn, DROP_TELL, FERRY_REST, fireHeight } from "../engine";
 import { type Hazard, type Platform, type Spring, TILE } from "../level";
 import { imageNow } from "./images";
 import type { PillarKind, PipeKind, PlatformKind, SpikeKind, SpringKind, Theme } from "../themes";
@@ -198,14 +198,54 @@ export function drawPlatform(g: G, p: Platform, t: Theme, time: number) {
     g.setLineDash([5, 5]); g.strokeStyle = al(light(t.accent, 0.5), 0.9 - on * 0.5); g.lineWidth = 1.6; g.beginPath(); g.roundRect(x, y, p.w, 13, 5); g.stroke(); g.setLineDash([]);
     return;
   }
-  if (p.kind === "crumble") {
-    if (p.fallenT > 0) { g.globalAlpha = Math.max(0, Math.min(1, (p.fallenT - 1.7) * 1.4)); } else if (p.crumbleT > 0) { x += Math.sin(time * 60) * 1.6; y += Math.sin(time * 47); }
-    put(g, s, x, y);
-    for (const k of [0.3, 0.62]) li(g, [x + p.w * k, y + 1, x + p.w * k + 3, y + 6, x + p.w * k - 1, y + 12], "rgba(50,24,12,.75)", 1.5);
+  const fragile = p.kind === "crumble" || (p.kind === "ferry" && p.x >= p.baseX + p.range);
+  if (p.kind === "moving" || p.kind === "ferry") drawTrack(g, p, t, time);
+  if (p.fallenT > 0) { // se parte en dos y cae girando
+    const k = 2.7 - p.fallenT;
+    if (k > 1) { // y antes de volver, asoma su silueta
+      if (p.fallenT < 0.7) { g.globalAlpha = (0.7 - p.fallenT) * 0.8; put(g, s, p.baseX, p.baseY); g.globalAlpha = 1; }
+      return;
+    }
+    g.globalAlpha = Math.max(0, 1 - k * 1.05);
+    for (const d of [-1, 1]) {
+      g.save(); g.translate(x + p.w / 2 + d * k * 26, y); g.rotate(d * k * 0.9);
+      g.beginPath(); g.rect(d < 0 ? -p.w / 2 - 8 : 0, -12, p.w / 2 + 8, 44); g.clip();
+      put(g, s, -p.w / 2, 0); g.restore();
+    }
     g.globalAlpha = 1;
     return;
   }
+  if (fragile) {
+    // cuanto menos le queda, más tiembla y más grietas rojas enseña
+    const k = Math.min(1, p.crumbleT / (p.kind === "ferry" ? FERRY_REST : p.hold));
+    if (k > 0) { x += Math.sin(time * 58) * (0.5 + k * 2); y += Math.sin(time * 47) * (0.3 + k * 1.2) + k * 2; }
+    put(g, s, x, y);
+    if (k > 0) { g.globalAlpha = k * 0.4; g.fillStyle = "#ff5a2a"; g.beginPath(); g.roundRect(x, y, p.w, 13, 5); g.fill(); g.globalAlpha = 1; }
+    const n = Math.max(2, Math.round(p.w / 34));
+    for (let i = 0; i < n; i++) {
+      const cx = x + (p.w * (i + 0.6)) / n, c = [cx, y + 0.5, cx + 4, y + 5, cx - 1.5, y + 8, cx + 1.5, y + 14];
+      li(g, c, "rgba(40,18,8,.85)", 2.2 + k * 1.6);
+      if (k > 0.25) li(g, c, "#ffcf5a", 0.6 + k * 1.4);
+    }
+    // trocitos que cuelgan: se reconoce desde lejos
+    for (const q of [0.18, 0.5, 0.82]) { const b = x + p.w * q; po(g, [b - 4, y + 13, b + 4, y + 13, b + Math.sin(time * 3 + q * 9) * 1.5, y + 19 + (k > 0 ? k * 5 : 0)], "rgba(60,32,16,.8)"); }
+    return;
+  }
   put(g, s, x, y);
+  if (p.kind === "moving" || p.kind === "ferry") {
+    // ruedita y flecha del lado hacia el que va
+    for (const q of [0.22, 0.78]) put(g, sprite("rueda" + t.accent, 18, 18, 9, 9, (k) => { el(k, 0, 0, 7.4, 7.4, "#3a2214"); el(k, 0, 0, 5.8, 5.8, light(t.accent, 0.25)); for (let i = 0; i < 4; i++) li(k, [0, 0, Math.cos(i * 1.57) * 5, Math.sin(i * 1.57) * 5], "#3a2214", 1.5); el(k, 0, 0, 1.8, 1.8, "#fff0c8"); }), x + p.w * q, y + 15, 1, 1, (p.axis === "x" ? p.x : p.y) * 0.11);
+    if (p.kind === "ferry" && p.phase === 0) { const a = Math.sin(time * 5) * 3, m = x + p.w / 2 + a; po(g, [m - 13, y - 22, m + 1, y - 22, m + 1, y - 28, m + 15, y - 18, m + 1, y - 8, m + 1, y - 14, m - 13, y - 14], "#3a2214"); po(g, [m - 11, y - 20, m + 3, y - 20, m + 3, y - 24, m + 11.5, y - 18, m + 3, y - 12, m + 3, y - 16, m - 11, y - 16], "#ffcf4a"); }
+  }
+}
+/** Carril de las móviles: se ve por dónde van a pasar. */
+function drawTrack(g: G, p: Platform, t: Theme, time: number) {
+  const a = p.w / 2, x0 = p.baseX + a, y0 = p.baseY + 15;
+  const x1 = p.axis === "x" ? x0 + p.range : x0, y1 = p.axis === "x" ? y0 : y0 + p.range;
+  li(g, [x0, y0, x1, y1], "rgba(40,22,14,.42)", 6);
+  g.setLineDash([9, 8]); g.lineDashOffset = p.kind === "ferry" && p.phase > 0 ? -time * 60 : 0;
+  li(g, [x0, y0, x1, y1], al(light(t.accent, 0.55), 0.9), 2.4); g.setLineDash([]);
+  for (const [x, y] of [[x0, y0], [x1, y1]] as const) { el(g, x, y, 6.5, 6.5, "#3a2214"); el(g, x, y, 4.6, 4.6, light(t.accent, 0.35)); }
 }
 /** Brazos de la noria, una sola vez por rueda. */
 export function drawWheel(g: G, p: Platform, t: Theme, time: number) {

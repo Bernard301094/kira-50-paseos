@@ -7,15 +7,20 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
 ALTO = 430
 OUT = Path(__file__).resolve().parent.parent / "src/assets/personajes"
 
 
-def main(path: str, names: list[str]) -> None:
-    im = np.asarray(Image.open(path).convert("RGB")).astype(float)
+def main(path: str, names: list[str], alto: int = ALTO, quitar: list = []) -> None:
+    """quitar: polígonos [(x, y), ...] que se tratan como fondo (chorros, salpicaduras)."""
+    img = Image.open(path).convert("RGB")
+    fondo = img.getpixel((5, 5))
+    for poly in quitar:
+        ImageDraw.Draw(img).polygon(poly, fill=fondo)
+    im = np.asarray(img).astype(float)
     r, g, b = im[..., 0], im[..., 1], im[..., 2]
     # distancia al color del fondo (se toma de la esquina de la lámina)
     far = np.sqrt(((im - np.median(im[:20, :20].reshape(-1, 3), axis=0)) ** 2).sum(-1))
@@ -54,8 +59,8 @@ def main(path: str, names: list[str]) -> None:
         rgba = np.dstack([rgb[sl], a * 255]).astype("uint8")
         pic = Image.fromarray(rgba)
         pic = pic.crop(pic.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
-        if pic.height > ALTO:  # más grande no se nota y pesa más
-            pic = pic.resize((round(pic.width * ALTO / pic.height), ALTO), Image.LANCZOS)
+        if pic.height > alto:  # más grande no se nota y pesa más
+            pic = pic.resize((round(pic.width * alto / pic.height), alto), Image.LANCZOS)
         pic.save(OUT / f"{name}.webp", quality=88, method=6)
         print(name, pic.size)
 

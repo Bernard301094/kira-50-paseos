@@ -90,6 +90,15 @@ export class Sfx implements Sounds {
   bossHit() { this.tone(420, 0.3, "square", 0.09, 90); this.tune([523, 784], 0.16, 0.08, 0.08); }
   bossDown() { if (!this.play("sonido-jefe-vencido", 0.34)) { this.bossHit(); this.tune([784, 988, 1175, 1568], 0.18, 0.07, 0.11); } }
   hug() { if (!this.play("sonido-abrazo", 0.28)) this.tune([659, 784, 988, 1319, 1568, 1976], 0.24, 0.08, 0.11); }
+  /** La plataforma viajera arranca. */
+  ferry() { this.tone(170, 0.18, "triangle", 0.1, 250); this.tone(250, 0.22, "triangle", 0.1, 380, 0.14); }
+  /** Un travieso se lanza; los letales suenan más graves y fuertes. */
+  pounce(danger: 0 | 1 | 2) { if (danger === 2) { this.tone(150, 0.2, "sawtooth", 0.1, 420); this.tone(620, 0.1, "square", 0.04, 1000, 0.05); } else this.tone(danger ? 260 : 420, 0.11, danger ? "sawtooth" : "triangle", 0.05, danger ? 470 : 640); }
+  /** Algo que solo molesta. */
+  tease() { this.tone(620, 0.12, "triangle", 0.1, 300); this.tone(460, 0.16, "triangle", 0.08, 220, 0.09); }
+  whoosh() { this.tone(300, 0.22, "sine", 0.1, 720); }
+  boom() { this.tone(120, 0.34, "sawtooth", 0.13, 38); this.tone(64, 0.42, "sine", 0.25, 30); }
+  splash() { this.tone(520, 0.12, "sine", 0.06, 180); }
   /* poderes de los jefes */
   crack() { this.tone(150, 0.16, "sawtooth", 0.09, 55); this.tone(900, 0.05, "square", 0.03, 300); this.tone(80, 0.3, "sine", 0.2, 40, 0.03); }
   ink() { this.tone(380, 0.3, "sine", 0.16, 60); this.tone(210, 0.35, "triangle", 0.12, 45, 0.06); }

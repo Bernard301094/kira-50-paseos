@@ -8,9 +8,13 @@ export interface Controls {
   buzz: boolean;
   /** Gira y bloquea la pantalla en horizontal al jugar. */
   wide: boolean;
+  /** Consumo: 0 ahorro, 1 normal, 2 máximo. */
+  gfx: 0 | 1 | 2;
 }
+/** Cuadros por segundo y nitidez máxima de cada nivel de consumo. */
+export const GFX = [{ fps: 40, sharp: 1.25, light: false }, { fps: 60, sharp: 1.6, light: true }, { fps: 120, sharp: 2, light: true }] as const;
 const KEY = "kira-controles";
-const DEFAULT: Controls = { move: "flechas", size: 1, buzz: true, wide: true };
+const DEFAULT: Controls = { move: "flechas", size: 1, buzz: true, wide: true, gfx: 1 };
 
 export function loadControls(): Controls {
   try { return { ...DEFAULT, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Controls>) }; } catch { return DEFAULT; }

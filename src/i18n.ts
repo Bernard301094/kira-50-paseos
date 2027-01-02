@@ -33,7 +33,11 @@ const PT = {
   "El pulgar izquierdo mueve y el derecho salta, en cualquier punto de su mitad de la pantalla. Mantén pulsado para llegar más alto. Con teclado: flechas o A y D, y espacio.":
     "O polegar esquerdo move e o direito pula, em qualquer ponto da sua metade da tela. Segure para pular mais alto. No teclado: setas ou A e D, e espaço.",
   "Traviesos": "Bagunceiros",
-  "Cáeles encima. Los que tienen pinchos no se pueden pisar.": "Caia em cima deles. Nos que têm espinhos não dá para pisar.",
+  "Son 90 y cada uno ataca a su manera. Cáeles encima, menos a los de pinchos. El «!» avisa: blanco, solo molesta; amarillo, quita un corazón; «!!» rojo, quita dos.":
+    "São 90 e cada um ataca do seu jeito. Caia em cima deles, menos nos que têm espinhos. O “!” avisa: branco, só atrapalha; amarelo, tira um coração; “!!” vermelho, tira dois.",
+  "Plataformas": "Plataformas",
+  "Las del carril se mueven. Las de la flecha arrancan al subirte. Las agrietadas se desploman: no te pares en ellas.":
+    "As do trilho se movem. As da seta partem quando você sobe. As rachadas desabam: não fique parado nelas.",
   "Estrellas": "Estrelas",
   "Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes.":
     "Você ganha uma por chegar ao fim, outra por juntar metade dos ossinhos e outra por encontrar as 3 estrelas grandes.",
@@ -71,6 +75,12 @@ const PT = {
   "Vibración": "Vibração",
   "Sí": "Sim",
   "No": "Não",
+  "Consumo": "Consumo",
+  "Ahorro": "Economia",
+  "Máximo": "Máximo",
+  "Gasta menos batería; se ve algo menos nítido.": "Gasta menos bateria; fica um pouco menos nítido.",
+  "Equilibrio entre batería y calidad.": "Equilíbrio entre bateria e qualidade.",
+  "Más nítido y fluido, pero gasta mucho más.": "Mais nítido e fluido, mas gasta muito mais.",
   "Pantalla": "Tela",
   "Horizontal": "Horizontal",
   "Libre": "Livre",
@@ -166,6 +176,12 @@ const PT = {
   "¡Tiempo rápido!": "Tempo rápido!",
   "¡No pises los charcos!": "Não pise nas poças!",
   "¡A mí, gatitos!": "Venham, gatinhos!",
+  "-{n} huesitos": "-{n} ossinhos",
+  "-2 corazones": "-2 corações",
+  "¡Lenta!": "Lenta!",
+  "¡Pegada! Salta para soltarte": "Grudada! Pule para se soltar",
+  "¡Congelada!": "Congelada!",
+  "¡Mareada! Controles al revés": "Tonta! Controles invertidos",
   "¡Bebedero! Punto de control": "Bebedouro! Lugar salvo",
   "¡Madriguera secreta!": "Toca secreta!",
   "¡Cuidado!": "Cuidado!",

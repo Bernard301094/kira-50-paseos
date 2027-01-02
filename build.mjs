@@ -27,6 +27,7 @@ const result = await Bun.build({
   entrypoints: ["./src/main.tsx"],
   minify: true,
   target: "browser",
+  format: "iife", // todo dentro de una función: sin nombres sueltos que choquen con el navegador
   external: ["LETRA_KIRA"],
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),

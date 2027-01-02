@@ -17,7 +17,13 @@ puede cambiar en la portada.
   tamaño, la vibración y si la pantalla se queda en horizontal.
 - **Con teclado:** flechas o `A` `D` para correr y espacio para saltar. Mantén
   pulsado el salto para llegar más alto.
-- **Traviesos:** cáeles encima. Los que tienen pinchos no se pueden pisar.
+- **Traviesos:** son 90, nueve por capítulo, y cada uno tiene su propio ataque.
+  Cáeles encima, menos a los de pinchos. Un «!» avisa antes: blanco si solo
+  molesta (empuja, frena, marea, congela…), amarillo si quita un corazón y «!!»
+  rojo si es letal y quita dos. Los letales aparecen desde el capítulo 6, y los
+  avisos se acortan según sube el nivel.
+- **Plataformas:** las del carril se mueven; la de la flecha espera, cruza el hueco
+  al subirse y se desploma al llegar; las agrietadas caen si te quedas encima.
 - **Estrellas:** una por llegar, otra por juntar la mitad de los huesitos y otra
   por encontrar las 3 estrellas grandes.
 - **Hueso de oro:** cada nivel esconde una madriguera (un tronco hueco que
@@ -41,6 +47,8 @@ puede cambiar en la portada.
   más despacio; **en la nieve** se resbala.
 - **Bebederos:** guardan tu lugar. Sin corazones, sigues desde el último.
 - **Pausa:** botón o `P` / `Esc`. **Silenciar:** `M`.
+- **Consumo:** en **Controles** eliges entre ahorro (40 cuadros por segundo),
+  normal (60) y máximo. En pausa el juego no gasta nada.
 - **Sonido:** en la portada y en la pausa eliges el volumen de la música y el de
   los efectos por separado.
 
@@ -75,6 +83,8 @@ Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
 | `src/musica.ts` | Elige la canción de cada momento y la repite sin cortes. |
 | `src/audio.ts` | La salida de sonido y los dos volúmenes. |
 | `src/sfx.ts` | Los efectos de sonido. |
+| `src/traviesos.ts` | La tabla con los 90 traviesos y qué hace cada ataque. |
+| `src/ataques.ts` | El motor que ejecuta esos ataques. |
 | `src/level.ts` | Genera cada nivel uniendo piezas (hueco, noria, ventilador…). |
 | `src/engine.ts` | Física, traviesos y jefes. No dibuja nada. |
 | `src/art/` | Todo el dibujo: fondo, terreno, piezas, personajes y escena. |
@@ -90,6 +100,7 @@ bun install
 bun run build       # vuelve a crear index.html
 bun run typecheck   # comprobación de tipos
 bun run idiomas     # comprueba que no falte ningún nivel por traducir
+bun run traviesos   # comprueba que todos atacan y que no hay dos ataques iguales
 bun run secretos    # entra y sale de las 100 madrigueras
 bun run bot 1 100   # el bot juega del nivel 1 al 100 (tarda unos minutos)
 ```
@@ -124,6 +135,18 @@ con el principio justo al compás (`--tiempos 3` si es un vals).
 | `musica-final` | Al completar el paseo 100 |
 | `musica-01-casa` | Capítulo 1, y los que todavía no tienen canción |
 | `musica-02-barrio` `03-naturaleza` `04-perritos` `05-fiesta` `06-mundo` `07-mar` `08-tiempo` `09-cuentos` `10-estrellas` | Su capítulo |
+
+### Cambiar un ataque
+
+Cada travieso es una línea de `src/traviesos.ts`. Por ejemplo, la tostadora:
+
+```ts
+bomber: { see: 170, tell: 0.5, time: 0.5, move: { k: "quieto" }, emit: [{ k: "tiro", look: "tostada", aim: "globo", fx: one, … }] }
+```
+
+`see` es a qué distancia la ve, `tell` cuánto avisa, `time` cuánto dura, `move` cómo
+se mueve y `emit` qué suelta. En `fx`, `soft({ slow: 1 })` solo frena, `one` quita
+un corazón y `two` quita dos.
 
 ### Cambiar o añadir efectos
 

@@ -129,7 +129,7 @@ body,
 @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.99, 1.018); } }
 @keyframes intro { 0% { opacity: 0; transform: translateY(14px); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes starPop { 0% { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.3) rotate(8deg); } 100% { transform: none; } }
-.anim-breathe { transform-origin: bottom; animation: breathe 2.8s ease-in-out infinite; }
+.anim-breathe { transform-origin: bottom; animation: breathe 2.8s ease-in-out 5; }
 .anim-intro { animation: intro 2.6s ease-out both; }
 .anim-screen { animation: screenIn 0.34s ease-out both; }
 .anim-pop { animation: popIn 0.38s cubic-bezier(0.2, 1.4, 0.4, 1) both; }

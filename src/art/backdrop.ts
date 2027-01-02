@@ -1,7 +1,7 @@
 // Fondo del nivel: la ilustración que mejor encaja con el lugar, con la luz y
 // el color propios de cada tema, repetida en espejo para que no se vea corte.
 import { type BackdropKind, LEVEL_THEMES, type Theme, themeOf } from "../themes";
-import { hasImage, imageNow, loadImage } from "./images";
+import { dropImage, hasImage, imageNow, loadImage } from "./images";
 import { al, canvas, ctx2d, type G, mix } from "./paint";
 
 /** Ilustraciones por lugar, de la preferida a la de reserva. */
@@ -34,11 +34,12 @@ export async function makeBackdrop(level: number): Promise<Backdrop> {
   const index = backdropIndex(theme);
   await loadImage(nameOf(index));
   const img = imageNow(nameOf(index));
-  const w = img?.naturalWidth ?? 640;
-  const h = img?.naturalHeight ?? 360;
+  const w = img?.width ?? 640;
+  const h = img?.height ?? 360;
   const tile = canvas(w, h);
   const g = ctx2d(tile);
   if (img) g.drawImage(img, 0, 0);
+  dropImage(nameOf(index)); // ya está copiada en el lienzo
   // El primer nivel de cada ilustración la enseña tal cual; los demás la tiñen.
   const same = LEVEL_THEMES.slice(0, level - 1).filter((t) => backdropIndex(t) === index).length;
   const borrowed = USE[theme.backdrop][0] !== index;
@@ -53,7 +54,7 @@ export async function makeBackdrop(level: number): Promise<Backdrop> {
     if (level % 2 === 0) { // la mitad de las veces, en espejo
       const c = canvas(w, h); const k = ctx2d(c);
       k.translate(w, 0); k.scale(-1, 1); k.drawImage(tile, 0, 0);
-      g.globalCompositeOperation = "copy"; g.globalAlpha = 1; g.drawImage(c, 0, 0);
+      g.globalCompositeOperation = "copy"; g.globalAlpha = 1; g.drawImage(c, 0, 0); c.width = c.height = 0;
     }
   }
   if (theme.night && !DARK.has(index)) { blend("multiply", mix(theme.skyTop, "#3a4a90", 0.5), 0.72); blend("soft-light", "#8fa8ff", 0.25); }

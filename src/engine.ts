@@ -5,7 +5,9 @@ import {
   type Platform, type PowerKind, type Solid, TILE, WORLD_H, ZONE_PRIZE, type ZoneKind, zoneSpeed,
 } from "./level";
 import { tr, type Txt } from "./i18n";
+import { attackOf, flyShot, grown, hidden, strike, updateEnemy, updateZaps, type Zap } from "./ataques";
 import type { BossKind } from "./themes";
+import type { Fx, Land, Look } from "./traviesos";
 
 export type ParticleKind = "dot" | "spark" | "star" | "ring" | "confetti" | "dust" | "feather" | "heart" | "bubble" | "leaf";
 export interface Particle {
@@ -14,12 +16,17 @@ export interface Particle {
 }
 export interface FloatText { x: number; y: number; text: string; life: number; color: string }
 export type Mode = "normal" | ZoneKind;
-export type ShotKind = "nut" | "bomb" | "wave" | "rain" | "toss" | "potion" | "rock";
+export type ShotKind = "trav" | "wave" | "rain" | "toss" | "potion" | "rock";
 export interface Shot {
   kind: ShotKind; x: number; y: number; vx: number; vy: number; g: number; r: number;
   life: number; rot: number;
   /** Segundos de aviso antes de caer (lluvia). */
   warn: number; boss: boolean;
+  /* de los traviesos (ataques.ts) */
+  look?: Look; fx?: Fx; way?: "bota" | "sigue" | "ondea" | "vuelve" | "flota"; land?: Land; max?: number;
+  v0x?: number; v0y?: number; floor?: number;
+  /** Dónde va a caer un proyectil letal: se marca en el suelo. */
+  mark?: number;
 }
 
 export type BossState = "wait" | "intro" | "tell" | "charge" | "hop" | "volley" | "hover" | "dive" | "rain" | Power | "tired" | "hit" | "gone";
@@ -80,6 +87,10 @@ export interface Engine {
   respawnX: number; respawnY: number;
   shots: Shot[]; boss: Boss | null; fighting: boolean;
   puddles: Puddle[];
+  /** Chorros, nubes y charcos de los traviesos. */
+  zaps: Zap[];
+  /** Efectos sobre la perrita, en segundos. */
+  slowT: number; stickT: number; dizzyT: number; iceT: number; softT: number; saidT: number;
   /** Segundos de tinta en la pantalla y de tiempo alterado; warp es la velocidad del tiempo. */
   inkT: number; warpT: number; warp: number;
   won: boolean; seed: number;
@@ -101,13 +112,15 @@ export interface Sounds {
   spring(): void; checkpoint(): void; bump(): void; power(): void; win(): void; lose(): void;
   bark(who: Hero): void; swim(): void; shot(): void; thud(): void; roar(enter?: boolean): void; bossHit(): void; burrow(): void; golden(): void;
   /** Golpe que paran el escudo o las alas. */ guard(): void; flag(): void; hug(): void; cage(): void; bossDown(): void;
-  crack(): void; ink(): void; clock(slow: boolean): void; glass(): void; meow(): void;
+  ferry(): void; pounce(danger: 0 | 1 | 2): void; tease(): void; whoosh(): void; boom(): void; splash(): void; crack(): void; ink(): void; clock(slow: boolean): void; glass(): void; meow(): void;
 }
 export interface Events { onWin(): void; onGameOver(): void }
 
 export const PW = 22;
 export const PH = 30;
 const GRAVITY = 1900;
+/** Segundos que aguanta la plataforma viajera al llegar, antes de desplomarse. */
+export const FERRY_REST = 1.3;
 const JUMP_VEL = 735;
 const RUN_SPEED = 305;
 const MAX_PARTICLES = 260; // techo para cuidar el rendimiento en el celular
@@ -147,7 +160,7 @@ export function createEngine(level: number, fx = true, hero: Hero = "kira", frie
     coyote: 0, jumpBuffer: 0, jumpsUsed: 0, strokeT: 0, wingsT: 0, shieldT: 0, magnetT: 0, speedT: 0,
     mode: "normal", zonesDone: [], hearts: 3, gems: 0, starsGot: 0, golden: false, deaths: 0,
     time: 0, invuln: 0, area: 0, burrowT: 0, respawnX: data.startX, respawnY: data.startY,
-    shots: [], boss: makeBoss(data), fighting: false, puddles: [], inkT: 0, warpT: 0, warp: 1, won: false, seed: level * 31 + 7, fx,
+    shots: [], boss: makeBoss(data), fighting: false, puddles: [], zaps: [], slowT: 0, stickT: 0, dizzyT: 0, iceT: 0, softT: 0, saidT: 0, inkT: 0, warpT: 0, warp: 1, won: false, seed: level * 31 + 7, fx,
     hero, friend, rescued: false, friendT: 0, buddy: null, hugT: 0, hugged: false,
     camX: 0, camY: 0, zoom: 1, shake: 0, runT: 0, squash: 0, skid: 0, dustT: 0, sparkleT: 0, zoneFlash: 0,
     fallVy: 0, hurtT: 0, flash: 0, particles: [], floats: [], gemCombo: 0, comboT: 0, slow: 0,
@@ -167,7 +180,8 @@ function hideFriend(data: LevelData) {
 /** Tras quedarse sin corazones: sigue desde el último bebedero. */
 export function revive(eng: Engine) {
   eng.hearts = 3;
-  eng.shots = [];
+  eng.shots = []; eng.zaps = [];
+  eng.slowT = eng.stickT = eng.dizzyT = eng.iceT = 0;
   if (eng.boss && eng.boss.state !== "gone") eng.boss = makeBoss(eng.data);
   eng.fighting = false;
   clearPowers(eng);
@@ -195,10 +209,10 @@ export function pushParticle(eng: Engine, p: Particle) {
   if (eng.particles.length >= MAX_PARTICLES) eng.particles.shift();
   eng.particles.push(p);
 }
-function say(eng: Engine, x: number, y: number, text: string, color = "#ffffff") {
+export function say(eng: Engine, x: number, y: number, text: string, color = "#ffffff") {
   if (eng.fx) eng.floats.push({ x, y, text, life: 0, color });
 }
-function burst(eng: Engine, x: number, y: number, color: string, n: number, speed = 160) {
+export function burst(eng: Engine, x: number, y: number, color: string, n: number, speed = 160) {
   if (!eng.fx) return;
   for (let i = 0; i < n; i++) {
     const ang = Math.random() * Math.PI * 2;
@@ -214,7 +228,7 @@ function burst(eng: Engine, x: number, y: number, color: string, n: number, spee
 function ring(eng: Engine, x: number, y: number, color: string, size = 12) {
   pushParticle(eng, { x, y, vx: 0, vy: 0, life: 0, maxLife: 0.42, size, color, gravity: 0, kind: "ring", rot: 0, vr: 0 });
 }
-function dust(eng: Engine, x: number, y: number, vx: number, color = "#fff3e0") {
+export function dust(eng: Engine, x: number, y: number, vx: number, color = "#fff3e0") {
   pushParticle(eng, {
     x, y, vx, vy: -14 - Math.random() * 26, life: 0, maxLife: 0.5 + Math.random() * 0.35,
     size: 4.5 + Math.random() * 5, color, gravity: -60, kind: "dust", rot: Math.random() * 3.14, vr: (Math.random() - 0.5) * 2,
@@ -269,6 +283,15 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   eng.magnetT = Math.max(0, eng.magnetT - dt);
   eng.speedT = Math.max(0, eng.speedT - dt);
   eng.strokeT = Math.max(0, eng.strokeT - dt);
+  eng.slowT = Math.max(0, eng.slowT - dt); eng.stickT = Math.max(0, eng.stickT - dt); eng.softT = Math.max(0, eng.softT - dt);
+  eng.dizzyT = Math.max(0, eng.dizzyT - dt); eng.iceT = Math.max(0, eng.iceT - dt);
+  if (eng.dizzyT > 0 || eng.stickT > 0 || eng.iceT > 0) {
+    // mareada: izquierda y derecha al revés; pegada: saltar la va soltando; congelada: no responde
+    if (eng.stickT > 0 && input.jumpQueued) eng.stickT -= 0.35;
+    const held = eng.stickT > 0 || eng.iceT > 0, real = input;
+    input = { left: !held && (eng.dizzyT > 0 ? real.right : real.left), right: !held && (eng.dizzyT > 0 ? real.left : real.right), jump: !held && real.jump, jumpQueued: !held && real.jumpQueued };
+    real.jumpQueued = false;
+  }
 
   /* ----- abrazo del picnic: un momento quieta en brazos ----- */
   if (eng.hugT > 0) {
@@ -351,16 +374,31 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
         if (p.fallenT <= 0) { p.y = p.baseY; p.crumbleT = 0; burst(eng, p.x + p.w / 2, p.y, "#ffffff", 6, 80); }
       } else if (eng.groundPlatform === p) {
         p.crumbleT += dt;
-        if (p.crumbleT > 0.6) { p.fallenT = 2.7; eng.groundPlatform = null; burst(eng, p.x + p.w / 2, p.y + 8, "#c9a876", 8, 90); }
+        if (p.crumbleT > p.hold) { p.fallenT = 2.7; eng.groundPlatform = null; burst(eng, p.x + p.w / 2, p.y + 8, "#c9a876", 8, 90); }
       } else p.crumbleT = Math.max(0, p.crumbleT - dt * 2);
+    } else if (p.kind === "ferry") {
+      // phase: 0 espera, 1 en marcha; crumbleT: segundos parada al llegar
+      if (p.fallenT > 0) {
+        p.fallenT -= dt;
+        if (p.fallenT > 1.9) p.y += 460 * dt;
+        if (p.fallenT <= 0) { p.x = p.baseX; p.y = p.baseY; p.phase = 0; p.crumbleT = 0; burst(eng, p.x + p.w / 2, p.y, "#ffffff", 6, 80); }
+      } else if (p.phase > 0) {
+        p.phase = Math.min(2, p.phase + dt * 2.5); // arranca suave
+        p.x = Math.min(p.baseX + p.range, p.x + p.speed * (p.phase - 1) * dt);
+        if (p.x >= p.baseX + p.range) {
+          p.crumbleT += dt;
+          if (p.crumbleT > FERRY_REST) { p.fallenT = 2.7; if (eng.groundPlatform === p) eng.groundPlatform = null; burst(eng, p.x + p.w / 2, p.y + 8, "#c9a876", 8, 90); }
+        }
+      } else if (eng.groundPlatform === p) { p.phase = 1; sfx.ferry(); }
     } else if (eng.groundPlatform === p && blinkOn(p, eng.time) < 0.5) eng.groundPlatform = null;
     p.dx = p.x - ox;
     p.dy = p.y - oy;
+    if (p.kind === "ferry" && p.fallenT > 0) { p.dx = 0; p.dy = 0; }
   }
   if (eng.groundPlatform) { eng.px += eng.groundPlatform.dx; eng.py += eng.groundPlatform.dy; }
 
   /* ----- movimiento horizontal ----- */
-  const run = RUN_SPEED * trait.run * (eng.speedT > 0 ? 1.4 : 1) * (swim ? 0.86 : 1);
+  const run = RUN_SPEED * trait.run * (eng.speedT > 0 ? 1.4 : 1) * (swim ? 0.86 : 1) * (eng.slowT > 0 ? 0.52 : 1);
   if (mode === "flappy" || mode === "jet") { eng.vx = zoneSpeed(mode, data.level); eng.face = 1; }
   else if (mode === "dash") { eng.vx = zoneSpeed(mode, data.level); eng.face = 1; }
   else {
@@ -537,10 +575,12 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     e.t += dt;
     e.squash = Math.max(0, e.squash - dt * 5);
     updateEnemy(e, eng, dt, sfx);
-    if (!overlap(eng.px + 2, eng.py + 2, PW - 4, PH - 2, e.x + 3, e.y + 3, e.w - 6, e.h - 3)) continue;
+    const atk = attackOf(data.level, e);
+    if (hidden(e, atk)) continue;
+    const puff = (grown(e, atk) - 1) * 14; // la bola de nieve ocupa más cuanto más rueda
+    if (!overlap(eng.px + 2, eng.py + 2, PW - 4, PH - 2, e.x + 3 - puff, e.y + 3 - puff, e.w - 6 + puff * 2, e.h - 3 + puff)) continue;
     const stomp = eng.vy > (gk < 1 ? 20 : 90) && eng.py + PH - e.y < 20;
-    const rolling = e.type === "roller" && e.cool < 0;
-    if (stomp && e.type !== "spiky") {
+    if (stomp && e.type !== "spiky" && !(atk.armor && e.act === 2)) {
       e.alive = false;
       eng.vy = (input.jump ? -780 : -560) * Math.sqrt(gk);
       eng.jumpsUsed = 1;
@@ -549,8 +589,9 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       if (e.minion) continue; // los gatitos del Rey no dan huesitos
       eng.gems += 1;
       say(eng, e.x + e.w / 2, e.y - 8, tr("+1 huesito"), "#fff3d6");
-    } else if (hurt(eng, sfx, ev, rolling, e.x + e.w / 2)) return true;
+    } else if (strike(eng, sfx, ev, (e.act === 2 && atk.body) || { d: 1 }, e.x + e.w / 2)) return true;
   }
+  if (updateZaps(eng, dt, sfx, ev)) return true;
 
   /* ----- jefe y proyectiles ----- */
   if (boss?.state === "gone") boss.t += dt; // para que se vea cómo sale volando
@@ -572,6 +613,14 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   for (const s of eng.shots) {
     s.life += dt;
     if (s.warn > 0) { s.warn -= dt; continue; }
+    if (s.kind === "trav") {
+      flyShot(s, eng, dt, sfx);
+      if (s.life < 90 && Math.hypot(pcx - s.x, pcy - s.y) < s.r + 10) {
+        if (s.way !== "vuelve") s.life = 99;
+        if (strike(eng, sfx, ev, s.fx ?? { d: 1 }, s.x)) return true;
+      }
+      continue;
+    }
     s.vy += s.g * dt;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
@@ -593,7 +642,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     }
     if (s.boss && arena && (s.x < arena.x1 - 20 || s.x > arena.x2 + 20)) s.life = 99;
   }
-  if (eng.shots.length) eng.shots = eng.shots.filter((s) => s.life < (s.kind === "bomb" ? 3 : 6) && s.y < WORLD_H * TILE + 60);
+  if (eng.shots.length) eng.shots = eng.shots.filter((s) => s.life < 6 && s.y < WORLD_H * TILE + 60);
 
   /* ----- charcos de poción y tinta ----- */
   for (const d of eng.puddles) {
@@ -704,7 +753,7 @@ function respawn(eng: Engine) {
 }
 
 /** Devuelve true si la partida terminó. */
-function hurt(eng: Engine, sfx: Sounds, ev: Events, up: boolean, fromX: number): boolean {
+export function hurt(eng: Engine, sfx: Sounds, ev: Events, up: boolean, fromX: number, hearts = 1): boolean {
   if (eng.invuln > 0 || eng.won) return false;
   eng.shake = 7;
   eng.hurtT = 0.5;
@@ -716,7 +765,8 @@ function hurt(eng: Engine, sfx: Sounds, ev: Events, up: boolean, fromX: number):
     eng.wingsT = 0; sfx.guard();
     say(eng, eng.px + PW / 2, eng.py - 16, tr("¡Perdiste las alas!"), "#bfefff");
   } else {
-    eng.hearts -= 1; sfx.hurt();
+    eng.hearts -= hearts; sfx.hurt();
+    if (hearts > 1) { eng.shake = 12; say(eng, eng.px + PW / 2, eng.py - 30, tr("-2 corazones"), "#ff8a7a"); }
     if (eng.hearts <= 0) { eng.hearts = 0; eng.deaths += 1; ev.onGameOver(); return true; }
   }
   eng.invuln = 1.6;
@@ -797,81 +847,6 @@ function updateHazard(eng: Engine, hz: Hazard, dt: number, pcx: number, sfx: Sou
 }
 
 /* ---------- traviesos ---------- */
-
-function patrol(e: Enemy, dt: number) {
-  e.x += e.vx * dt;
-  if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
-  if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
-}
-function updateEnemy(e: Enemy, eng: Engine, dt: number, sfx: Sounds) {
-  const dx = eng.px + PW / 2 - (e.x + e.w / 2);
-  if (e.type === "charger") {
-    if (Math.abs(eng.py - e.y) < 70 && Math.abs(dx) < 260 && Math.abs(dx) > 8) {
-      e.vx += (Math.sign(dx) * (180 + eng.data.level * 0.7) - e.vx) * Math.min(1, dt * 4.2);
-      if (Math.random() < 0.25) dust(eng, e.x + e.w / 2, e.y + e.h - 2, -Math.sign(dx) * 60);
-    } else if (Math.abs(e.vx) > 60) {
-      e.vx *= Math.pow(0.02, dt);
-      if (Math.abs(e.vx) < 48) e.vx = Math.sign(e.vx || 1) * 48;
-    }
-    patrol(e, dt);
-  } else if (e.type === "swooper") {
-    if (Math.abs(dx) < 270) {
-      e.vx += (Math.sign(dx || 1) * 200 - e.vx) * Math.min(1, dt * 2.4);
-      e.y += (eng.py - 6 - e.y) * Math.min(1, dt * 2);
-      e.y = Math.min(e.y, e.baseY + 3.4 * TILE - e.h);
-    } else e.y += (e.baseY + Math.sin(e.t * 2.2) * 13 - e.y) * Math.min(1, dt * 2);
-    patrol(e, dt);
-  } else if (e.type === "flyer") {
-    patrol(e, dt);
-    e.y = e.baseY + Math.sin(e.t * 2.4) * 15;
-  } else if (e.type === "bomber") {
-    patrol(e, dt);
-    e.y = e.baseY + Math.sin(e.t * 2) * 8;
-    e.cool -= dt;
-    if (e.cool <= 0 && Math.abs(dx) < 90 && eng.py > e.y) {
-      e.cool = 2.1; e.squash = 1;
-      eng.shots.push({ kind: "bomb", x: e.x + e.w / 2, y: e.y + e.h, vx: e.vx * 0.3, vy: 0, g: 620, r: 8, life: 0, rot: 0, warn: 0, boss: false });
-      sfx.shot();
-    }
-  } else if (e.type === "shooter") {
-    e.cool -= dt;
-    e.vx = Math.sign(dx || 1) * 0.01;
-    if (e.cool <= 0 && Math.abs(dx) < 330 && Math.abs(dx) > 50) {
-      e.cool = 2.3; e.squash = 1;
-      eng.shots.push({
-        kind: "nut", x: e.x + e.w / 2 + Math.sign(dx) * 16, y: e.y + 9, vx: Math.sign(dx) * (165 + eng.data.level * 0.5), vy: -60, g: 90,
-        r: 7, life: 0, rot: 0, warn: 0, boss: false,
-      });
-      sfx.shot();
-    }
-  } else if (e.type === "roller") {
-    // camina; cuando ve a Kira se hace bola y rueda
-    const level = Math.abs(eng.py - e.y) < 60;
-    if (e.cool < 0) {
-      e.cool -= dt;
-      const before = e.vx;
-      patrol(e, dt);
-      if (e.cool < -1.7 || before !== e.vx) { e.cool = 1.6; e.vx = Math.sign(e.vx) * 50; }
-    } else {
-      e.cool = Math.max(0, e.cool - dt);
-      if (e.cool === 0 && level && Math.abs(dx) < 220) { e.cool = -0.001; e.vx = Math.sign(dx) * (215 + eng.data.level * 0.5); e.squash = 1; }
-      patrol(e, dt);
-    }
-  } else if (e.type === "jumper") {
-    const gy = e.baseY + 3.4 * TILE - e.h;
-    e.vy = Math.min(900, e.vy + GRAVITY * 0.92 * dt);
-    e.y += e.vy * dt;
-    e.x += e.vx * dt;
-    if (e.y >= gy) {
-      e.y = gy; e.squash = 1;
-      if (Math.abs(dx) < 300) e.vx = Math.sign(dx || 1) * (90 + rnd(eng) * 40);
-      if (e.x < e.minX) e.vx = Math.abs(e.vx);
-      if (e.x > e.maxX) e.vx = -Math.abs(e.vx);
-      e.vy = -(500 + rnd(eng) * 130);
-    }
-    e.x = Math.max(e.minX, Math.min(e.maxX, e.x));
-  } else patrol(e, dt);
-}
 
 /* ---------- jefes ---------- */
 
@@ -1159,7 +1134,7 @@ function updateBoss(eng: Engine, b: Boss, dt: number, sfx: Sounds) {
         const left = pcx - a.x1 > 190, right = a.x2 - pcx > 190;
         const spots = left && right ? [a.x1 + 12, a.x2 - 44] : left ? [a.x1 + 12, a.x1 + 92] : [a.x2 - 44, a.x2 - 124];
         for (const x of spots) {
-          eng.data.enemies.push({ type: "walker", x, y: a.groundY - 24, w: 30, h: 24, vx: x < cx ? 105 : -105, vy: 0, minX: a.x1 + 4, maxX: a.x2 - 34, baseY: 0, alive: true, t: 0, squash: 1, cool: 1, minion: true });
+          eng.data.enemies.push({ type: "walker", x, y: a.groundY - 24, w: 30, h: 24, vx: x < cx ? 105 : -105, vy: 0, minX: a.x1 + 4, maxX: a.x2 - 34, baseY: 0, alive: true, t: 0, squash: 1, cool: 1, minion: true, act: 0, actT: 0, rest: 0.8, homeY: a.groundY - 24, pace: 105, floor: a.groundY, dir: x < cx ? 1 : -1, hops: 0, ax: x, ay: 0, id: 9000 + Math.round(eng.time * 100) * 10 + Math.round(x) % 10 });
           burst(eng, x + 15, a.groundY - 12, "#c9b8ff", 12, 150);
         }
       }

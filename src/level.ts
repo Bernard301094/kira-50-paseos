@@ -19,13 +19,15 @@ export interface Solid {
 }
 export interface Platform {
   x: number; y: number; w: number;
-  /** orbit = noria; blink = aparece y desaparece al ritmo. */
-  kind: "static" | "moving" | "crumble" | "orbit" | "blink";
+  /** orbit = noria; blink = aparece y desaparece al ritmo; ferry = arranca al subirse, cruza el hueco y se desploma. */
+  kind: "static" | "moving" | "crumble" | "orbit" | "blink" | "ferry";
   axis: "x" | "y";
   range: number; speed: number; phase: number;
   baseX: number; baseY: number;
   dx: number; dy: number;
   crumbleT: number; fallenT: number;
+  /** Segundos que aguanta con alguien encima antes de caer (crumble). */
+  hold: number;
 }
 export type EnemyType =
   | "walker" | "flyer" | "spiky" | "jumper" | "charger" | "swooper" | "shooter" | "roller" | "bomber";
@@ -37,6 +39,12 @@ export interface Enemy {
   alive: boolean; t: number; squash: number;
   /** Enfriamiento del disparo o fase de la voltereta. */
   cool: number;
+  /** Ataque de cerca: 0 nada, 1 avisa, 2 ataca; actT es el tiempo en esa fase y rest el descanso. */
+  act: 0 | 1 | 2; actT: number; rest: number;
+  /** Altura de su suelo y velocidad de paseo, para volver tras el ataque. */
+  homeY: number; pace: number;
+  /** Suelo que tiene debajo, hacia dónde mira, botes dados y dónde empezó el ataque. */
+  floor: number; dir: 1 | -1; hops: number; ax: number; ay: number; id: number;
   /** Gatito que llamó el Rey Gato durante la pelea. */
   minion?: boolean;
 }
@@ -145,7 +153,7 @@ export function generateLevel(level: number): LevelData {
   const plat = (x: number, y: number, w: number, kind: Platform["kind"] = "static", o: Partial<Platform> = {}) =>
     platforms.push({
       x: x * TILE, y: y * TILE, w: w * TILE, kind, axis: "x", range: 0, speed: 0, phase: 0,
-      baseX: x * TILE, baseY: y * TILE, dx: 0, dy: 0, crumbleT: 0, fallenT: 0, ...o,
+      baseX: x * TILE, baseY: y * TILE, dx: 0, dy: 0, crumbleT: 0, fallenT: 0, hold: 0.6, ...o,
     });
   const pillar = (x: number, h: number, t: number) =>
     solids.push({ x: x * TILE, y: (t - h) * TILE, w: TILE, h: h * TILE, kind: "pillar" });
@@ -162,22 +170,18 @@ export function generateLevel(level: number): LevelData {
     const [w, h] = sizes[type];
     const air = type === "flyer" || type === "swooper" || type === "bomber";
     const lift = type === "bomber" ? 5.2 : 3.4;
+    const y = air ? (gTop - lift) * TILE : gTop * TILE - h;
+    const vx = (chance(0.5) ? 1 : -1) * (type === "shooter" ? 22 : (44 + d * 62) * (type === "flyer" ? 1.25 : 1));
     enemies.push({
-      type, w, h, x: x * TILE, y: air ? (gTop - lift) * TILE : gTop * TILE - h,
-      vx: type === "shooter" ? 0 : (chance(0.5) ? 1 : -1) * (44 + d * 62) * (type === "flyer" ? 1.25 : 1),
+      type, w, h, x: x * TILE, y, vx, act: 0, actT: 0, rest: 0, homeY: y, pace: Math.abs(vx), floor: gTop * TILE, dir: vx < 0 ? -1 : 1, hops: 0, ax: 0, ay: 0, id: enemies.length + 1,
       vy: 0, minX: minX * TILE, maxX: maxX * TILE - w, baseY: (gTop - lift) * TILE,
       alive: true, t: rng() * 10, squash: 0, cool: 1 + rng() * 1.5,
     });
   };
   const enemyType = (): EnemyType => {
-    const pool: EnemyType[] = ["walker", "walker"];
-    if (level >= 3) pool.push("flyer");
-    if (level >= 6) pool.push("charger");
-    if (level >= 11) pool.push("spiky");
-    if (level >= 14) pool.push("swooper", "jumper");
-    if (level >= 18) pool.push("roller");
-    if (level >= 24) pool.push("shooter");
-    if (level >= 32) pool.push("bomber", "jumper", "roller");
+    // en casa se presentan uno por nivel; desde el segundo capítulo salen todos
+    const order: EnemyType[] = ["walker", "flyer", "jumper", "roller", "charger", "shooter", "swooper", "bomber", "spiky"];
+    const pool: EnemyType[] = [...order.slice(0, level), level < 11 ? order[Math.min(8, level - 1)]! : "walker"];
     if (level >= 55) pool.push("shooter", "swooper", "charger");
     return pool[ri(0, pool.length - 1)]!;
   };
@@ -455,6 +459,45 @@ export function generateLevel(level: number): LevelData {
       cursor += Math.round(0.8 + n * 2.9);
       land(7, 9, 0.5);
     } },
+    { name: "balsa", min: 11, weight: 1.6, make: () => {
+      // una plataforma que espera: al subirse cruza el hueco, y al llegar se desploma
+      const gap = ri(11, 14);
+      plat(cursor + 0.5, top - 0.3, 3, "ferry", { range: (gap - 4) * TILE, speed: 125 + d * 45 });
+      gemArc(cursor + 3, gap - 6, top - 1.9, 1.3);
+      if (d > 0.25 && chance(0.6)) hazard("saw", cursor + gap / 2 + 1, top - 3.6, { r: 14, axis: "y", range: 1.4 * TILE, speed: 0.45 + d * 0.2 });
+      cursor += gap;
+      land(7, 10, 0.4, clampTop(top));
+    } },
+    { name: "puente que cae", min: 15, weight: 1.5, make: () => {
+      // tablones anchos uno tras otro: aguantan un poco, pero no dejan pararse
+      const n = ri(3, 5);
+      for (let i = 0; i < n; i++) plat(cursor + i * 3.05, top, 3, "crumble", { hold: 1.1 - d * 0.25 });
+      gemLine(cursor + 1, top - 1.5, Math.round(n * 3) - 2);
+      cursor += Math.round(n * 3.05);
+      land(7, 10, 0.4, clampTop(top));
+    } },
+    { name: "islas que se hunden", min: 8, weight: 1.5, make: () => {
+      const n = ri(2, 3);
+      let py = top - 0.4;
+      for (let i = 0; i < n; i++) {
+        plat(cursor + 1.2 + i * 5.2, py, 3.4, "crumble", { hold: 1.9 - d * 0.5 });
+        gemLine(cursor + 1.8 + i * 5.2, py - 1.5, 3);
+        py = Math.max(7.5, Math.min(11, py + ri(-1, 1)));
+      }
+      if (chance(0.3)) pick("heart", cursor + 2.9 + (n - 1) * 5.2, py - 3);
+      cursor += Math.round(0.6 + n * 5.2);
+      land(7, 9, 0.45);
+    } },
+    { name: "cruce movil", min: 20, weight: 1.5, make: () => {
+      // tres móviles seguidas: de lado, de arriba abajo y de lado
+      const ph = rng() * 6.28;
+      plat(cursor + 0.8, top - 0.6, 2.8, "moving", { range: 2.6 * TILE, speed: 0.34 + d * 0.14, phase: ph });
+      plat(cursor + 8, top - 3, 2.8, "moving", { axis: "y", range: 2.6 * TILE, speed: 0.32 + d * 0.14, phase: ph + 1.5 });
+      plat(cursor + 12.4, top - 0.9, 2.8, "moving", { range: 2.6 * TILE, speed: 0.34 + d * 0.14, phase: ph + 3 });
+      gemLine(cursor + 2, top - 2.4, 3); gemLine(cursor + 8.4, top - 4.6, 2); gemLine(cursor + 13.4, top - 2.6, 3);
+      cursor += 18;
+      land(7, 9, 0.4, clampTop(top));
+    } },
   ];
 
   /* ---------- zonas especiales ---------- */
@@ -684,6 +727,20 @@ export function generateLevel(level: number): LevelData {
       }
       pickups.push({ x: sx, y: best.y - 2.7 * TILE, kind: "star", taken: false, phase: rng() * 6.28 });
     }
+  }
+
+  /* ---------- sin sustos: se quitan peligros si el nivel se pasa de la cuenta ---------- */
+  // La cuenta son peligros por cada 100 casillas, y el tope sube despacio con el nivel.
+  const span = Math.max(1, (goalX / TILE - zoneTiles) / 100);
+  const limit = (4.4 + Math.sqrt(level) * 0.31) * span;
+  const risks = () => [
+    ...enemies.map((e) => ({ x: e.x, w: ["walker", "flyer", "roller", "jumper"].includes(e.type) ? 1 : 1.9, drop: () => enemies.splice(enemies.indexOf(e), 1) })),
+    ...hazards.map((h) => ({ x: h.baseX, w: 1.5, drop: () => hazards.splice(hazards.indexOf(h), 1) })),
+  ];
+  for (let list = risks(); list.reduce((a, r) => a + r.w, 0) > limit; list = risks()) {
+    // sale el que tiene más compañía alrededor: así se aclaran los amontonamientos
+    const crowd = (r: { x: number }) => list.reduce((a, q) => a + (Math.abs(q.x - r.x) < 12 * TILE ? q.w : 0), 0);
+    list.reduce((a, r) => (crowd(r) > crowd(a) ? r : a)).drop();
   }
 
   const totalGems =

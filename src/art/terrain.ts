@@ -6,12 +6,16 @@ import { al, bone, canvas, ctx2d, dark, el, type G, grain, hash, hg, li, light, 
 import { blocks, bricks, drawPillar, drawPipe, drawSpikes } from "./props";
 
 const CW = 288; // ancho de cada trozo en unidades de mundo
-const BOTTOM = 690;
 
 export class Terrain {
   private tops = new Map<number, number>();
   private chunks = new Map<number, { c: HTMLCanvasElement; y0: number }>();
   private readonly res: number;
+  private bottom = 690;
+  /** Hasta dónde se pinta el suelo. */
+  setBottom(y: number) { if (y !== this.bottom) { this.bottom = y; this.free(); } }
+  /** Suelta los trozos pintados. */
+  free() { for (const k of this.chunks.values()) k.c.width = k.c.height = 0; this.chunks.clear(); }
 
   constructor(private data: LevelData) {
     this.res = Math.min(2.25, resolution());
@@ -27,10 +31,10 @@ export class Terrain {
     const b = Math.floor((camX + viewW + 20) / CW);
     for (let i = a; i <= b; i++) {
       const k = this.chunks.get(i) ?? this.paint(i);
-      g.drawImage(k.c, i * CW, k.y0, CW, BOTTOM - k.y0);
+      g.drawImage(k.c, i * CW, k.y0, CW, this.bottom - k.y0);
     }
     for (const i of [b + 1, a - 1, b + 2]) if (!this.chunks.has(i)) { this.paint(i); break; }
-    for (const i of this.chunks.keys()) if (i < a - 2 || i > b + 3) this.chunks.delete(i);
+    for (const i of this.chunks.keys()) if (i < a - 1 || i > b + 2) { const k = this.chunks.get(i)!; k.c.width = k.c.height = 0; this.chunks.delete(i); }
   }
   /** Pinta de antemano el principio del nivel, durante la carga. */
   warm(camX: number, viewW: number) { for (let i = Math.floor(camX / CW); i <= Math.floor((camX + viewW) / CW) + 1; i++) if (!this.chunks.has(i)) this.paint(i); }
@@ -41,10 +45,14 @@ export class Terrain {
     const x0 = i * CW;
     const x1 = x0 + CW;
     const pipes = data.pipes.filter((p) => p.x < x1 + 30 && p.x + p.w > x0 - 30);
-    const y0 = pipes.length ? -200 : 40;
-    const c = canvas(CW * this.res, (BOTTOM - y0) * this.res);
+    // se recorta el cielo vacío de encima: ocupa memoria y no se ve
+    let high = 400;
+    for (let n = Math.floor(x0 / TILE) - 2; n <= Math.ceil(x1 / TILE) + 2; n++) high = Math.min(high, this.tops.get(n) ?? 999);
+    for (const q of data.solids) if (q.kind === "pillar" && q.x < x1 + 40 && q.x + q.w > x0 - 40) high = Math.min(high, q.y);
+    const y0 = pipes.length ? -200 : Math.max(40, high - 130);
+    const c = canvas(CW * this.res, (this.bottom - y0) * this.res);
     const g = ctx2d(c);
-    g.scale(c.width / CW, c.height / (BOTTOM - y0));
+    g.scale(c.width / CW, c.height / (this.bottom - y0));
     g.translate(-x0, -y0);
     for (const p of pipes) drawPipe(g, p.x, p.w, p.gapY, p.gapH, t);
 
@@ -70,7 +78,7 @@ export class Terrain {
   private mass(g: G, a: number, b: number, x0: number, x1: number, t: Theme) {
     const top = (i: number) => this.tops.get(i)!;
     const path = new Path2D();
-    path.moveTo(a * TILE, BOTTOM + 30);
+    path.moveTo(a * TILE, this.bottom + 30);
     const R = 7;
     for (let i = a; i < b; i++) {
       const y = top(i), x = i * TILE;
@@ -78,7 +86,7 @@ export class Terrain {
       if (prev > y) { path.lineTo(x, y + R); path.quadraticCurveTo(x, y, x + R, y); } else path.lineTo(x, y);
       if (next > y) { path.lineTo(x + TILE - R, y); path.quadraticCurveTo(x + TILE, y, x + TILE, y + R); } else path.lineTo(x + TILE, y);
     }
-    path.lineTo(b * TILE, BOTTOM + 30);
+    path.lineTo(b * TILE, this.bottom + 30);
     path.closePath();
     const L = Math.max(a * TILE, x0 - 40), W = Math.min(b * TILE, x1 + 40) - L;
     if (W <= 0) return;
@@ -86,12 +94,12 @@ export class Terrain {
     g.clip(path);
     body(g, t, L, W, (x) => this.tops.get(Math.floor(x / TILE)) ?? 352);
     g.fillStyle = g.createPattern(grain(), "repeat")!;
-    g.fillRect(L, 0, W, BOTTOM);
+    g.fillRect(L, 0, W, this.bottom);
     // oscurece hacia abajo y en los cantos
     let minY = 999;
     for (let i = a; i < b; i++) minY = Math.min(minY, top(i));
     g.fillStyle = vg(g, minY + 10, 580, "rgba(28,12,44,0)", "rgba(28,12,44,.3)", "rgba(22,8,40,.72)");
-    g.fillRect(L, 0, W, BOTTOM);
+    g.fillRect(L, 0, W, this.bottom);
     g.lineJoin = "round";
     for (const [w, k] of [[34, 0.1], [20, 0.12], [9, 0.16]] as const) { g.strokeStyle = `rgba(26,10,40,${k})`; g.lineWidth = w; g.stroke(path); }
     g.restore();
@@ -112,7 +120,7 @@ export class Terrain {
 
 /* ---------- interior del terreno ---------- */
 function body(g: G, t: Theme, L: number, W: number, topAt: (x: number) => number) {
-  const k = t.ground, c = t.body, H = BOTTOM;
+  const k = t.ground, c = t.body, H = 690;
   const gx0 = Math.floor(L / 24) - 1, gx1 = Math.ceil((L + W) / 24) + 1;
   if (k === "sidewalk" || k === "stone") { blocks(g, Math.floor(L / 60) * 60, 228, W + 130, H - 228, mix(c, "#b0a89c", 0.25)); rr(g, L, 0, W, 232, 0, c); if (k === "stone") moss(g, L, W); return; }
   if (k === "brick") { bricks(g, Math.floor(L / 60) * 60, 228, W + 130, H - 228, c); return; }

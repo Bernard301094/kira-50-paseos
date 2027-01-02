@@ -28,7 +28,7 @@ function songFor(eng: Engine, now: Song | null): Song {
 }
 
 interface Playing { song: Song; src: AudioBufferSourceNode; gain: GainNode; at: number; offset: number; rate: number }
-const KEEP = 3; // canciones abiertas a la vez: cada minuto ocupa unos 23 MB
+const KEEP = 3; // canciones abiertas a la vez: cada minuto ocupa unos 15 MB, abierta a 32 kHz
 
 export class Music {
   private files = new Map<Song, Promise<AudioBuffer | null>>();
@@ -44,6 +44,7 @@ export class Music {
   play(song: Song | null) {
     if (song === this.want) return;
     this.want = song && SONGS[song] ? song : null;
+    if (song === COVER_SONG) for (const k of this.files.keys()) if (k !== song && k !== this.now?.song) this.files.delete(k); // en el mapa sobran las demás
     void this.sync();
   }
   /** Baja la música en pausas y tarjetas (1 es el volumen normal). */
@@ -75,7 +76,7 @@ export class Music {
     const info = SONGS[song], ctx = this.out.ctx;
     if (!info || !ctx) return Promise.resolve(null);
     const url = (window as unknown as { KIRA_AUDIO?: Record<string, string> }).KIRA_AUDIO?.[song] ?? `musica/${song}.mp3?v=${info.v}`;
-    const file = fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).catch(() => {
+    const file = fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => new OfflineAudioContext(2, 1, 32000).decodeAudioData(b)).catch(() => {
       this.files.delete(song); // sin conexión: se intentará otra vez más tarde
       return null;
     });
