@@ -33,7 +33,7 @@ export class Scene {
     const s = new Scene(eng);
     const th = eng.data.theme;
     clearSprites();
-    const cast = [backdropName(th), ...castFor(eng.data.level, [...new Set(eng.data.enemies.map((e) => e.type))], eng.data.arena?.boss ?? null, !!eng.data.arena || !!eng.data.picnic)];
+    const cast = [backdropName(th), ...castFor(eng.data.level, eng.data.enemies, eng.data.arena?.boss ?? null, !!eng.data.arena || !!eng.data.picnic)];
     keepOnly(cast);
     await Promise.all(cast.map(loadImage));
     s.back = await makeBackdrop(eng.data.level);

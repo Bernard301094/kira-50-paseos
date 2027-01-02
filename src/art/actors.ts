@@ -27,8 +27,8 @@ function ratio(name: string, base: string): number {
 }
 
 /* ---------- traviesos ---------- */
-/** Cada capítulo tiene sus nueve: trav-<capítulo>-<tipo>. */
-const travName = (level: number, t: EnemyType) => `trav-${String(chapterOf(level) + 1).padStart(2, "0")}-${t}`;
+/** Cada capítulo tiene sus nueve, trav-<capítulo>-<tipo>, y los que se mezclan se llaman amigo-<nombre>. */
+const travName = (level: number, t: EnemyType, who?: string) => who ? (/^\d/.test(who) ? `trav-${who}` : `amigo-${who}`) : `trav-${String(chapterOf(level) + 1).padStart(2, "0")}-${t}`;
 /** Alto de cada uno: los muy alargados se dibujan más bajos para que todos pesen parecido. */
 function travTall(name: string): number {
   const img = imageNow(name), a = img ? img.width / img.height : 1;
@@ -36,10 +36,16 @@ function travTall(name: string): number {
 }
 
 export function drawEnemy(g: G, e: Enemy, t: number, level: number) {
-  const name = e.minion ? "gatonegro" : travName(level, e.type), tall = e.minion ? 36 : travTall(name);
+  const name = e.minion ? "gatonegro" : travName(level, e.type, e.who), tall = e.minion ? 36 : travTall(name);
   const a = attackOf(level, e), cx = e.x + e.w / 2, by = e.y + e.h, air = isAir(e), m = a.move.k, go = e.act === 2;
-  const roll = go && (m === "rueda" || (m === "circulo" && !air));
+  const roll = go && (m === "rueda" || (m === "salto" && "roll" in a.move && !!a.move.roll) || (m === "circulo" && !air));
   if (hidden(e, a)) {
+    if (a.move.k === "topo" && a.move.skin === "aleta") { // la aleta cortando el agua
+      const d = e.dir, y = e.floor + 1; g.globalAlpha = 0.85; el(g, cx, y, 30, 6, "#5ab0e0"); el(g, cx - d * 8, y - 1, 20, 3.4, "#e8f8ff"); g.globalAlpha = 1;
+      po(g, [cx - d * 15, y, cx - d * 9, y - 31, cx + d * 15, y], "#2a3a4c"); po(g, [cx - d * 11, y - 1, cx - d * 7.6, y - 26, cx + d * 10.6, y - 1], "#7f9db8"); return;
+    }
+    if (a.move.k === "topo" && a.move.skin === "baba") { const k = Math.sin(t * 16) * 3; el(g, cx, e.floor, 25 + k, 8, "#2f7a1c"); el(g, cx, e.floor - 1.5, 22 + k, 6, "#8ae04a"); for (const d of [-7, 6]) { el(g, cx + d, e.floor - 7, 4, 4.4, "#ffffff"); el(g, cx + d + e.dir, e.floor - 7, 1.9, 2.2, "#1a2a10"); } return; }
+    if (m === "camuflaje") { const c = cut(name, tall); if (c) { g.globalAlpha = 0.13 + Math.sin(t * 9) * 0.05; put(g, c, cx, by + 1, e.dir, 1); g.globalAlpha = 1; } return; }
     if (m === "topo") { const k = Math.sin(t * 40) * 1.5; el(g, cx, e.floor + 1, 22, 7, "#5e3c1e"); for (const d of [-10, 0, 10]) el(g, cx + d + k, e.floor - 4 - Math.abs(Math.sin(t * 22 + d)) * 4, 6.5, 5, d ? "#8a5c34" : "#a8794a"); }
     return;
   }
@@ -51,8 +57,15 @@ export function drawEnemy(g: G, e: Enemy, t: number, level: number) {
   if (e.act === 1) { // se encoge y tiembla; los letales, además, brillan en rojo
     ox = Math.sin(t * 54) * (danger === 2 ? 2.2 : 1.3); sx *= 1.1; sy *= 0.86; rot = -0.07 * dir;
     if (danger === 2) glow(g, cx, by - tall * 0.5, tall * (0.9 + Math.sin(t * 20) * 0.12), "#ff2a2a", 0.75);
-  } else if (roll) { put(g, s, cx, by - (tall * big) / 2, dir * big, big, dir * e.actT * (m === "rueda" ? 15 : 11)); return; }
+  } else if (roll) { put(g, s, cx, by - (tall * big) / 2, dir * big, big, dir * e.actT * (m === "circulo" ? 11 : 15)); return; }
   else if (go) {
+    if (m === "trompo") { sx = Math.cos(e.actT * 24) * 1.05; sy *= 0.86; for (const d of [-1, 1]) li(g, [cx + d * 14, by - 5, cx + d * 30, by - 5 - Math.sin(t * 30) * 2], "rgba(255,255,255,.75)", 2.4); }
+    else if (m === "panza") { rot = 1.32 * dir; ox = -dir * tall * 0.42; oy = -9; for (let i = 1; i < 4; i++) li(g, [cx - dir * (22 + i * 8), by - i * 7, cx - dir * (40 + i * 9), by - i * 7], "rgba(220,246,255,.85)", 2.4); }
+    else if (m === "envion") { const back = e.actT < 0.32; rot = (back ? -0.16 : 0.24) * dir; if (!back) sx *= 1.1; }
+    else if (m === "infla") { const w = Math.sin(t * 30) * 0.03; sx = dir * big * (1 + w); sy = big * (1 - w); }
+    else if (m === "acecho") { const fall = e.actT > 0.95; sy *= fall ? 1.2 : 1 + Math.sin(e.actT * 26) * 0.06; sx *= fall ? 0.84 : 1; rot = fall ? 0.5 * dir : 0; if (fall) for (const d of [-9, 0, 9]) li(g, [cx + d, by - tall - 4, cx + d, by - tall - 24], "rgba(255,255,255,.7)", 2.2); }
+    else if (m === "camuflaje") rot = Math.sin(Math.min(1, (e.actT - 0.85) * 4) * Math.PI) * 0.4 * dir;
+    else if (m === "parpadea") { g.globalAlpha = Math.min(1, 0.25 + (e.actT % (a.time / 3)) * 5); }
     if (m === "salto" || m === "aplasta" || m === "topo") { const k = Math.max(-0.2, Math.min(0.2, -e.vy / 2600)); sx *= 1 - k; sy *= 1 + k; rot = -Math.max(-0.3, Math.min(0.3, -e.vy / 1500)) * dir; }
     else if (m === "carrera" || m === "picotazos") { rot = 0.1 * dir; sx *= 1.09; for (let i = 1; i < 4; i++) li(g, [cx - dir * (20 + i * 7), by - 4 - i * 8, cx - dir * (34 + i * 9), by - 4 - i * 8], danger === 2 ? "rgba(255,110,80,.8)" : "rgba(255,255,255,.6)", 2.2); }
     else if (m === "picada") rot = Math.max(-0.6, Math.min(0.6, e.vy / 420)) * dir;
@@ -62,6 +75,7 @@ export function drawEnemy(g: G, e: Enemy, t: number, level: number) {
   else if (e.type === "jumper") { const k = Math.max(-0.14, Math.min(0.14, -e.vy / 2600)); sx *= 1 - k; sy *= 1 + k; }
   else { const w = Math.sin(e.t * (6 + Math.abs(e.vx) * 0.05)); oy -= Math.abs(w) * 2.4; rot = w * 0.06; }
   put(g, s, cx + ox, by + oy, sx, sy, rot);
+  g.globalAlpha = 1;
   if (e.act === 1) alarm(g, cx, by - tall - 8, danger, t);
 }
 /** El aviso: blanco si solo molesta, amarillo si quita un corazón y doble rojo si es letal. */
@@ -441,8 +455,8 @@ export function drawHero(g: G, eng: Engine, t: number) {
 }
 
 /** Nombres de todos los recortes que usa un nivel, para cargarlos antes. */
-export function castFor(level: number, kinds: EnemyType[], boss: BossKind | null, people: boolean): string[] {
-  const list = kinds.map((t) => travName(level, t));
+export function castFor(level: number, kinds: { type: EnemyType; who?: string }[], boss: BossKind | null, people: boolean): string[] {
+  const list = kinds.map((e) => travName(level, e.type, e.who));
   for (const k of Object.values(ITEM)) list.push(k[0]);
   list.push("obj-caja", "obj-bebedero", "obj-caseta", "obj-pelota", "nina-sentada");
   for (const p of ["quieta", "corre1", "corre2", "corre3", "salta", "cae", "golpe"]) list.push(`kira-${p}`, `nina-${p}`);

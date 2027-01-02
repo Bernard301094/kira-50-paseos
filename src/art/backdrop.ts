@@ -1,29 +1,13 @@
 // Fondo del nivel: la ilustración que mejor encaja con el lugar, con la luz y
 // el color propios de cada tema, repetida en espejo para que no se vea corte.
-import { type BackdropKind, LEVEL_THEMES, type Theme, themeOf } from "../themes";
+import { LEVEL_THEMES, PICTURES, type Theme, themeOf } from "../themes";
 import { dropImage, hasImage, imageNow, loadImage } from "./images";
 import { al, canvas, ctx2d, type G, mix } from "./paint";
 
-/** Ilustraciones por lugar, de la preferida a la de reserva. */
-const USE: Record<BackdropKind, number[]> = {
-  patio: [1], jardin: [1], parque: [1], campo: [1], granja: [1], gigante: [1],
-  calle: [2], mercado: [2], papel: [2], paris: [15, 2], venecia: [15, 2], marruecos: [13, 2],
-  bosque: [3], rio: [3], montana: [12, 3], nieve: [12, 3], hielo: [12, 3], kioto: [16, 3],
-  interior: [4], guarderia: [4], veterinario: [4], biblioteca: [4], aeropuerto: [4], cocina: [14, 4],
-  taller: [20, 4], fabrica: [20, 4], reloj: [20, 4],
-  fiesta: [5], circo: [5], dulces: [19, 5], arcoiris: [19, 5],
-  selva: [6], templo: [6], egipto: [13, 6],
-  playa: [11, 8], muelle: [11, 8], arrecife: [7], algas: [7], medusas: [7], naufragio: [7], cristal: [7], submarino: [7], abismo: [7], palacio: [7],
-  sabana: [8], dino: [8], volcan: [8], desierto: [13, 8], oeste: [13, 8],
-  noche: [9], cueva: [9], encantado: [9], setas: [9], espejo: [9], castillo: [18, 9], torre: [18, 9],
-  neon: [17, 10], futuro: [17, 10],
-  cohetes: [10], luna: [10], saturno: [10], huesos: [10], estacion: [10], nebulosa: [10], cometa: [10], galaxia: [10], trono: [10],
-  islas: [1],
-};
 /** Ilustraciones que ya son de noche. */
 const DARK = new Set([9, 10, 17]);
 const nameOf = (n: number) => `fondo-${String(n).padStart(2, "0")}`;
-export const backdropIndex = (t: Theme): number => USE[t.backdrop].find((n) => hasImage(nameOf(n))) ?? 1;
+export const backdropIndex = (t: Theme): number => PICTURES[t.backdrop].find((n) => hasImage(nameOf(n))) ?? 1;
 export const backdropName = (t: Theme) => nameOf(backdropIndex(t));
 
 export interface Backdrop { level: number; tile: HTMLCanvasElement; index: number }
@@ -42,7 +26,7 @@ export async function makeBackdrop(level: number): Promise<Backdrop> {
   dropImage(nameOf(index)); // ya está copiada en el lienzo
   // El primer nivel de cada ilustración la enseña tal cual; los demás la tiñen.
   const same = LEVEL_THEMES.slice(0, level - 1).filter((t) => backdropIndex(t) === index).length;
-  const borrowed = USE[theme.backdrop][0] !== index;
+  const borrowed = PICTURES[theme.backdrop][0] !== index;
   const blend = (mode: GlobalCompositeOperation, fill: string | CanvasGradient, a: number) => {
     g.globalCompositeOperation = mode; g.globalAlpha = a; g.fillStyle = fill; g.fillRect(0, 0, w, h);
   };

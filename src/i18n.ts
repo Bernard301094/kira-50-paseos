@@ -33,8 +33,8 @@ const PT = {
   "El pulgar izquierdo mueve y el derecho salta, en cualquier punto de su mitad de la pantalla. Mantén pulsado para llegar más alto. Con teclado: flechas o A y D, y espacio.":
     "O polegar esquerdo move e o direito pula, em qualquer ponto da sua metade da tela. Segure para pular mais alto. No teclado: setas ou A e D, e espaço.",
   "Traviesos": "Bagunceiros",
-  "Son 90 y cada uno ataca a su manera. Cáeles encima, menos a los de pinchos. El «!» avisa: blanco, solo molesta; amarillo, quita un corazón; «!!» rojo, quita dos.":
-    "São 90 e cada um ataca do seu jeito. Caia em cima deles, menos nos que têm espinhos. O “!” avisa: branco, só atrapalha; amarelo, tira um coração; “!!” vermelho, tira dois.",
+  "Son 121 y cada uno ataca a su manera. Cáeles encima, menos a los de pinchos. El «!» avisa: blanco, solo molesta; amarillo, quita un corazón; «!!» rojo, quita dos.":
+    "São 121 e cada um ataca do seu jeito. Caia em cima deles, menos nos que têm espinhos. O “!” avisa: branco, só atrapalha; amarelo, tira um coração; “!!” vermelho, tira dois.",
   "Plataformas": "Plataformas",
   "Las del carril se mueven. Las de la flecha arrancan al subirte. Las agrietadas se desploman: no te pares en ellas.":
     "As do trilho se movem. As da seta partem quando você sobe. As rachadas desabam: não fique parado nelas.",

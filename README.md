@@ -17,7 +17,9 @@ puede cambiar en la portada.
   tamaño, la vibración y si la pantalla se queda en horizontal.
 - **Con teclado:** flechas o `A` `D` para correr y espacio para saltar. Mantén
   pulsado el salto para llegar más alto.
-- **Traviesos:** son 90, nueve por capítulo, y cada uno tiene su propio ataque.
+- **Traviesos:** son 121 y cada uno tiene su propio ataque: nueve por capítulo y
+  31 (el gato, la rana, el tiburón…) que se mezclan con ellos. Cada uno sale solo en
+  los fondos donde encaja: los peces, en el agua; el pingüino, en la nieve.
   Cáeles encima, menos a los de pinchos. Un «!» avisa antes: blanco si solo
   molesta (empuja, frena, marea, congela…), amarillo si quita un corazón y «!!»
   rojo si es letal y quita dos. Los letales aparecen desde el capítulo 6, y los
@@ -83,7 +85,7 @@ Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
 | `src/musica.ts` | Elige la canción de cada momento y la repite sin cortes. |
 | `src/audio.ts` | La salida de sonido y los dos volúmenes. |
 | `src/sfx.ts` | Los efectos de sonido. |
-| `src/traviesos.ts` | La tabla con los 90 traviesos y qué hace cada ataque. |
+| `src/traviesos.ts` | La tabla con los 121 traviesos y qué hace cada ataque. |
 | `src/ataques.ts` | El motor que ejecuta esos ataques. |
 | `src/level.ts` | Genera cada nivel uniendo piezas (hueco, noria, ventilador…). |
 | `src/engine.ts` | Física, traviesos y jefes. No dibuja nada. |
@@ -147,6 +149,24 @@ bomber: { see: 170, tell: 0.5, time: 0.5, move: { k: "quieto" }, emit: [{ k: "ti
 `see` es a qué distancia la ve, `tell` cuánto avisa, `time` cuánto dura, `move` cómo
 se mueve y `emit` qué suelta. En `fx`, `soft({ slow: 1 })` solo frena, `one` quita
 un corazón y `two` quita dos.
+
+Los 31 que se mezclan están en la lista `CLASSICS`, más abajo en el mismo archivo:
+
+```ts
+{ name: "gato", type: "walker", lives: "jardin calle salon", fx: [soft({ push: 280 }), one], from: 11, make: (fx) => ({ … }) }
+```
+
+`fx` es el daño suave y el fuerte, y `from` desde qué nivel usa el fuerte: el gato solo
+empuja hasta el 10 y después quita un corazón. Su dibujo es
+`src/assets/personajes/amigo-gato.webp`.
+
+### Cambiar dónde sale un travieso
+
+Cada travieso sale solo en los fondos donde encaja. `lives` (para los 31) y `HOMES`
+(para los otros 90) son listas de fondos: `jardin calle bosque salon feria selva mar
+volcan encantado espacio playa nieve desierto cocina paris kioto neon castillo dulces
+fabrica`. Para que el gato salga también en la playa, añade `playa` a su `lives`. Si un
+fondo se queda sin nadie que encaje, `bun run traviesos` lo avisa.
 
 ### Cambiar o añadir efectos
 

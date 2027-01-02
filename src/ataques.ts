@@ -3,7 +3,7 @@ import { burst, dust, type Engine, type Events, hurt, PH, PW, say, type Shot, ty
 import { tr } from "./i18n";
 import type { Enemy } from "./level";
 import { chapterOf } from "./themes";
-import { type Attack, ATTACKS, type Emit, type Fx, type Look, worst } from "./traviesos";
+import { type Attack, attackNamed, ATTACKS, type Emit, type Fx, type Look, worst } from "./traviesos";
 
 /** Algo que ocupa sitio un rato: un chorro, una nube, un charco, una columna… */
 export interface Zap {
@@ -17,7 +17,10 @@ export interface Zap {
 
 /** El gatito del Rey Gato: zarpazo corto. */
 const KITTEN: Attack = { see: 125, tell: 0.42, time: 0.8, move: { k: "salto", v: 200, up: 290 } };
-export const attackOf = (level: number, e: Enemy): Attack => (e.minion ? KITTEN : ATTACKS[chapterOf(level)]![e.type]);
+export const attackOf = (level: number, e: Enemy): Attack => {
+  if (e.minion) return KITTEN;
+  return e.who ? attackNamed(e.who, level) : ATTACKS[chapterOf(level)]![e.type];
+};
 /** Dificultad del nivel, de 0 a 1: acorta los avisos y el descanso, y acelera los ataques. */
 const hard = (level: number) => (level - 1) / 99;
 export const tellTime = (a: Attack, level: number) => a.tell * (1.3 - hard(level) * 0.42);
@@ -113,7 +116,7 @@ function launch(e: Enemy, a: Attack, eng: Engine, dx: number, dy: number) {
   if (m.k === "salto") { e.vx = e.dir * m.v * k; e.vy = -m.up; }
   else if (m.k === "carrera") { e.vx = e.dir * m.v * k; if (m.aim) e.vy = Math.max(-0.7, Math.min(0.7, dy / Math.max(60, Math.abs(dx)))) * m.v * k; }
   else if (m.k === "picada") { const d = Math.hypot(dx, dy) || 1; e.vx = (dx / d) * m.v * k; e.vy = (dy / d) * m.v * k; }
-  else if (m.k === "rueda") e.vx = e.dir * m.v * k;
+  else if (m.k === "rueda" || m.k === "trompo") e.vx = e.dir * m.v * k;
   else if (m.k === "aplasta") { e.vy = -m.up; e.vx = Math.max(-420, Math.min(420, dx / ((2 * m.up) / G))); }
   else if (m.k === "circulo") { e.vx = isAir(e) ? eng.px + PW / 2 - e.w / 2 : e.x; e.vy = isAir(e) ? eng.py + PH / 2 - e.h / 2 : e.y - m.r; } // centro del giro
 }
@@ -131,7 +134,7 @@ function move(e: Enemy, a: Attack, eng: Engine, before: number, dt: number): boo
       if (e.y < e.homeY) return false;
       e.y = e.homeY; e.squash = 1; e.hops += 1;
       if (e.hops >= (m.n ?? 1)) { e.vy = 0; return true; }
-      e.dir = hero < e.x ? -1 : 1; e.vx = e.dir * m.v * k; e.vy = -m.up;
+      e.dir = hero < e.x ? -1 : 1; e.vx = e.dir * m.v * k; e.vy = -m.up * (m.more ?? 1) ** e.hops;
       return false;
     }
     case "carrera": {
@@ -173,9 +176,9 @@ function move(e: Enemy, a: Attack, eng: Engine, before: number, dt: number): boo
       return over && e.y > e.homeY - 6;
     }
     case "topo": {
-      if (t < 0.6) { const d = hero - e.x; e.x += Math.sign(d) * Math.min(Math.abs(d), 330 * k * dt); keep(e, 0); if (Math.random() < 0.5) dust(eng, e.x + e.w / 2, e.floor - 2, 0); return false; }
-      if (before < 0.6) { e.vy = -430; burst(eng, e.x + e.w / 2, e.floor - 4, "#a8794a", 12, 190); }
-      e.vy += G * dt; e.y += e.vy * dt;
+      if (t < 0.6) { const d = hero - e.x - (m.leap ? e.dir * 70 : 0); e.x += Math.sign(d) * Math.min(Math.abs(d), 330 * k * dt); keep(e, 0); if (Math.random() < 0.5) dust(eng, e.x + e.w / 2, e.floor - 2, 0); return false; }
+      if (before < 0.6) { e.vy = -430; e.vx = e.dir * (m.leap ?? 0) * k; burst(eng, e.x + e.w / 2, e.floor - 4, m.skin === "aleta" ? "#bfe8ff" : m.skin === "baba" ? "#8ae04a" : "#a8794a", 12, 190); }
+      e.vy += G * dt; e.y += e.vy * dt; e.x += m.leap ? e.vx * dt : 0; keep(e, 0);
       if (e.y < e.homeY) return false;
       e.y = e.homeY; e.vy = 0;
       return true;
@@ -199,6 +202,37 @@ function move(e: Enemy, a: Attack, eng: Engine, before: number, dt: number): boo
       if (e.y < e.homeY) return false;
       e.y = e.homeY; e.vy = 0; eng.shake = Math.max(eng.shake, 4);
       return true;
+    case "envion": // primero recula, luego topa
+      e.x += e.dir * (t < 0.32 ? -95 : m.v * k) * dt; keep(e, 0);
+      if (t > 0.32 && Math.random() < 0.3) dust(eng, e.x + e.w / 2, e.floor - 2, -e.dir * 50);
+      return over || (t > 0.5 && (e.x <= e.minX || e.x >= e.maxX));
+    case "trompo":
+      e.x += e.vx * dt;
+      if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); } else if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+      return over;
+    case "panza": // resbala cada vez más deprisa
+      e.x += e.dir * m.v * k * Math.min(1, 0.35 + t * 1.1) * dt; keep(e, 0);
+      return over || e.x <= e.minX || e.x >= e.maxX;
+    case "infla": return over;
+    case "acecho": {
+      if (t < 0.75) { const s = Math.min(1, dt * 6); e.x += (hero - e.x) * s; e.y += (eng.py - 118 - e.y) * s; keep(e, 170); return false; }
+      if (t < 0.95) return false; // un instante quieto: es el momento de apartarse
+      e.y = Math.min(low, e.y + m.v * k * dt);
+      return over || e.y >= low;
+    }
+    case "camuflaje":
+      if (t < 0.9) { const d = hero - e.x; if (Math.abs(d) > 44) e.x += Math.sign(d) * m.v * k * dt; e.dir = d < 0 ? -1 : 1; keep(e, 0); }
+      return over;
+    case "parpadea": {
+      const seg = a.time / m.n, i = Math.floor(t / seg);
+      if (!over && (before === 0 || i > Math.floor(before / seg))) {
+        burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#c8a8ff", 8, 120);
+        const side = (i % 2 ? -1 : 1) * e.dir;
+        e.x = hero - side * (92 - i * 12); e.y = Math.min(low, eng.py - 72 - (i % 2) * 34); e.dir = side > 0 ? 1 : -1; keep(e, 170); e.squash = 1;
+        burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#ffffff", 8, 120);
+      }
+      return over;
+    }
     case "circulo": {
       const p = t / a.time, r = m.r * (isAir(e) ? 1 : Math.sin(p * Math.PI)), q = p * Math.PI * (isAir(e) ? 3.4 : 4) * e.dir - Math.PI / 2;
       const tx = e.vx + Math.cos(q) * r, ty = isAir(e) ? e.vy + Math.sin(q) * r * 0.7 : e.ay - Math.max(0, r * (1 + Math.sin(q)) * 0.9);
@@ -211,10 +245,10 @@ function move(e: Enemy, a: Attack, eng: Engine, before: number, dt: number): boo
 
 /** ¿Está escondido (bajo tierra o invisible)? No se le puede tocar. */
 export function hidden(e: Enemy, a: Attack): boolean {
-  return e.act === 2 && ((a.move.k === "topo" && e.actT < 0.6) || (a.move.k === "aparece" && e.actT > 0.12 && e.actT < 0.5));
+  return e.act === 2 && ((a.move.k === "topo" && e.actT < 0.6) || (a.move.k === "aparece" && e.actT > 0.12 && e.actT < 0.5) || (a.move.k === "camuflaje" && e.actT > 0.15 && e.actT < 0.85));
 }
-/** Cuánto ha crecido mientras rueda. */
-export const grown = (e: Enemy, a: Attack) => (e.act === 2 && a.move.k === "rueda" && a.move.grow ? 1 + a.move.grow * Math.min(1, e.actT / a.time) : 1);
+/** Cuánto ha crecido mientras rueda o se hincha. */
+export const grown = (e: Enemy, a: Attack) => (e.act === 2 && a.move.k === "infla" ? 1 + a.move.grow * Math.min(1, e.actT / 0.3, Math.max(0, a.time - e.actT) / 0.25) : e.act === 2 && a.move.k === "rueda" && a.move.grow ? 1 + a.move.grow * Math.min(1, e.actT / a.time) : 1);
 
 /* ---------- lo que sueltan ---------- */
 
@@ -231,12 +265,15 @@ function fire(m: Emit, e: Enemy, eng: Engine, before: number, t: number, done: b
   }
   const at = (x: number | "fin") => (x === "fin" ? done : before <= x && x < t);
   if (m.k === "zona") {
-    if (!at(m.at)) return;
-    const mine = m.at !== "fin" && m.on !== "ella" && m.shape !== "charco" && m.shape !== "anillo" && m.life + (m.warn ?? 0) <= a.time - m.at + 0.15;
-    const x = m.on === "ella" ? eng.px + PW / 2 : m.shape === "charco" ? cx + e.dir * (m.size * 0.5 + 20) : cx;
-    const floor = m.shape === "columna" || m.shape === "charco" ? groundAt(eng, x, e.floor) : cy;
-    zap(eng, { shape: m.shape, look: m.look, x, y: floor, size: m.size, h: m.h ?? 20, life: m.life, warn: m.warn ?? 0, fx: m.fx, pull: m.pull ?? 0, dir: e.dir, id: mine ? e.id : 0 });
-    if (m.look === "explosion") { sfx.boom(); eng.shake = Math.max(eng.shake, 5); } else if (!m.warn) sfx.whoosh();
+    for (let i = 0; i < (m.n ?? 1); i++) {
+      if (!at(m.at === "fin" ? m.at : m.at + i * (m.gap ?? 0))) continue;
+      const mine = m.at !== "fin" && m.on !== "ella" && !m.step && m.shape !== "charco" && m.shape !== "anillo" && m.life + (m.warn ?? 0) <= a.time - m.at + 0.15;
+      const x = m.on === "ella" ? eng.px + PW / 2 : m.step ? cx + e.dir * (e.w / 2 + 18 + i * m.step) : m.shape === "charco" ? cx + e.dir * (m.size * 0.5 + 20) : cx;
+      const ground = m.step ? groundUnder(eng, x) : groundAt(eng, x, e.floor);
+      if (ground === null) break; // la grieta no cruza los huecos
+      zap(eng, { shape: m.shape, look: m.look, x, y: m.shape === "columna" || m.shape === "charco" ? ground : cy, size: m.size + i * (m.more ?? 0), h: m.h ?? 20, life: m.life, warn: m.warn ?? 0, fx: m.fx, pull: m.pull ?? 0, dir: e.dir, id: mine ? e.id : 0 });
+      if (m.look === "explosion") { sfx.boom(); eng.shake = Math.max(eng.shake, 5); } else if (!m.warn) sfx.whoosh();
+    }
     return;
   }
   const n = m.n ?? 1, gap = m.gap ?? 0;
@@ -250,13 +287,16 @@ function fire(m: Emit, e: Enemy, eng: Engine, before: number, t: number, done: b
     else if (m.aim === "apunta") { const q = Math.atan2(dy, dx) + spread; vx = Math.cos(q) * v; vy = Math.sin(q) * v; }
     else if (m.aim === "arriba") { const s = gap ? Math.sin(i * 2.4) * (m.spread ?? 0) : spread; vx = Math.sin(s) * v; vy = -Math.cos(s) * v; }
     else if (m.aim === "abajo") { vx = gap ? Math.sin(i * 2.1) * (m.spread ?? 0) * v * 0.7 : 0; vy = v; }
-    else if (m.aim === "lados") { vx = (i % 2 ? 1 : -1) * v; vy = (m.g ?? 0) > 0 ? -210 : 0; }
+    else if (m.aim === "lados") { vx = (i % 2 ? 1 : -1) * v * (1 - (m.spread ?? 0) * Math.floor(i / 2)); vy = (m.g ?? 0) > 0 ? -210 : 0; }
     else if (m.aim === "todo") { const q = (i / n) * Math.PI * 2 + (m.spread ?? 0); vx = Math.cos(q) * v; vy = Math.sin(q) * v; }
+    else if (m.aim === "cielo") vy = v;
     else { const T = m.v, h = e.floor - m.r - cy; vx = Math.max(-340, Math.min(340, dx / T)); vy = (h - 0.5 * (m.g ?? 0) * T * T) / T; } // globo: calcula para caer donde está
-    const y = m.aim === "lados" && !(m.g ?? 0) ? e.floor - m.r : cy;
+    const drop = m.aim === "cielo" ? eng.px + PW / 2 + (i % 2 ? 1 : -1) * (i ? 0.35 + i * 0.22 : 0) * (m.spread ?? 0) : 0; // la primera, encima; las demás, a los lados
+    if (drop) eng.shake = Math.max(eng.shake, 4);
+    const y = drop ? e.floor - 330 : m.aim === "lados" && !(m.g ?? 0) ? e.floor - m.r : cy;
     eng.shots.push({
-      kind: "trav", look: m.look, x: cx + (m.aim === "frente" ? e.dir * (e.w / 2) : 0), y, vx, vy, g: m.g ?? 0, r: m.r, life: 0, rot: 0, warn: 0, boss: false,
-      fx: m.fx, way: m.way, land: m.land, max: m.max ?? 4, v0x: vx, v0y: vy, mark: m.aim === "globo" && m.fx.d === 2 ? cx + vx * m.v : undefined, floor: e.floor,
+      kind: "trav", look: m.look, x: drop || cx + (m.aim === "frente" ? e.dir * (e.w / 2) : 0), y, vx, vy, g: m.g ?? 0, r: m.r, life: 0, rot: 0, warn: 0, boss: false,
+      fx: m.fx, way: m.way, land: m.land, max: m.max ?? 4, v0x: vx, v0y: vy, mark: drop ? drop : m.aim === "globo" && m.fx.d === 2 ? cx + vx * m.v : undefined, floor: e.floor,
     });
     sfx.shot();
   }

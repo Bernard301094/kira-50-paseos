@@ -166,7 +166,7 @@ function Menu({ lang, onLang, hero, onHero, controls, onControls, progress, soun
 function Help({ onClose }: { onClose: () => void }) {
   const rows: [Txt, Txt][] = [
     ["Correr y saltar", "El pulgar izquierdo mueve y el derecho salta, en cualquier punto de su mitad de la pantalla. Mantén pulsado para llegar más alto. Con teclado: flechas o A y D, y espacio."],
-    ["Traviesos", "Son 90 y cada uno ataca a su manera. Cáeles encima, menos a los de pinchos. El «!» avisa: blanco, solo molesta; amarillo, quita un corazón; «!!» rojo, quita dos."],
+    ["Traviesos", "Son 121 y cada uno ataca a su manera. Cáeles encima, menos a los de pinchos. El «!» avisa: blanco, solo molesta; amarillo, quita un corazón; «!!» rojo, quita dos."],
     ["Plataformas", "Las del carril se mueven. Las de la flecha arrancan al subirte. Las agrietadas se desploman: no te pares en ellas."],
     ["Estrellas", "Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes."],
     ["Hueso de oro", "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar."],

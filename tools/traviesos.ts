@@ -1,15 +1,17 @@
-// Comprueba los 90 traviesos: que todos atacan de cerca, que su ataque llega a hacer algo
+// Comprueba los 121 traviesos: que todos atacan de cerca, que su ataque llega a hacer algo
 // y que no hay dos ataques iguales. Con "ver" enseña los que fallan.
 import { hidden, attackOf } from "../src/ataques";
 import { createEngine, PH, PW, type Sounds, updateEngine } from "../src/engine";
 import { type EnemyType, generateLevel } from "../src/level";
-import { ATTACKS, worst } from "../src/traviesos";
+import { chapterOf, placeOf, themeOf } from "../src/themes";
+import { ATTACKS, cast, CLASSICS, HOMES } from "../src/traviesos";
 
 const mute = new Proxy({}, { get: () => () => {} }) as Sounds;
 const TYPES: EnemyType[] = ["walker", "flyer", "spiky", "jumper", "charger", "swooper", "shooter", "roller", "bomber"];
-const all = new Set(ATTACKS.flatMap((r) => TYPES.map((t) => JSON.stringify(r[t]))));
-console.log(`ataques distintos: ${all.size} de 90`);
-let bad = all.size === 90 ? 0 : 1;
+const made = [...ATTACKS.flatMap((r) => TYPES.map((t) => r[t])), ...CLASSICS.map((c) => c.make({ d: 1 }))];
+const all = new Set(made.map((a) => JSON.stringify(a)));
+console.log(`ataques distintos: ${all.size} de ${made.length}`);
+let bad = all.size === 90 + 31 ? 0 : 1;
 
 const seen = new Map<string, { n: number; starts: number; hits: number; slow: number }>();
 for (let level = 1; level <= 100; level++) {
@@ -17,7 +19,7 @@ for (let level = 1; level <= 100; level++) {
   for (let i = 0; i < count; i++) {
     const eng = createEngine(level, false), d = eng.data, e = d.enemies[i]!;
     d.enemies = [e]; d.hazards = []; d.pickups = []; d.spikes = []; d.arena = null; eng.boss = null; d.zones = []; d.checkpoints = []; d.picnic = null; d.platforms = []; d.burrows = [];
-    const key = `${Math.floor((level - 1) / 10) + 1}-${e.type}`, r = seen.get(key) ?? { n: 0, starts: 0, hits: 0, slow: 0 };
+    const key = e.who ?? `${String(chapterOf(level) + 1).padStart(2, "0")}-${e.type}`, r = seen.get(key) ?? { n: 0, starts: 0, hits: 0, slow: 0 };
     seen.set(key, r); r.n++;
     const a = attackOf(level, e), side = e.maxX - e.x > e.x - e.minX ? 1 : -1;
     let started = -1, hit = false;
@@ -38,15 +40,20 @@ for (let level = 1; level <= 100; level++) {
     if (hit) r.hits++;
   }
 }
-const grade = ["molesta", "1 corazón", "LETAL"];
 let total = 0, starts = 0;
-for (let c = 1; c <= 10; c++) for (const t of TYPES) {
-  const r = seen.get(`${c}-${t}`);
-  if (!r) { console.log(`--  ${c} ${t}: no aparece en ningún nivel`); continue; }
+for (const name of [...ATTACKS.flatMap((_, c) => TYPES.map((t) => `${String(c + 1).padStart(2, "0")}-${t}`)), ...CLASSICS.map((c) => c.name)]) {
+  const r = seen.get(name);
+  if (!r) { console.log(`--  ${name}: no aparece en ningún nivel`); bad++; continue; }
   total += r.n; starts += r.starts;
   const ok = r.starts === r.n && r.hits > 0;
   if (!ok) bad++;
-  if (!ok || process.argv[2]) console.log(`${ok ? "ok " : "MAL"} ${c} ${t} (${grade[worst(ATTACKS[c - 1]![t])]}): atacan ${r.starts}/${r.n}, alcanzan a una perrita quieta ${r.hits}/${r.n}, tardan ${r.slow.toFixed(1)} s`);
+  if (!ok || process.argv[2]) console.log(`${ok ? "ok " : "MAL"} ${name}: atacan ${r.starts}/${r.n}, alcanzan a una perrita quieta ${r.hits}/${r.n}, tardan ${r.slow.toFixed(1)} s`);
 }
 console.log(`atacan ${starts} de ${total} traviesos`);
+
+// en cada fondo de cada capítulo tiene que haber alguien que encaje, de los nueve tipos
+for (let level = 1; level <= 100; level++) for (const t of TYPES) {
+  const c = chapterOf(level), place = placeOf(themeOf(level)), list = cast(t, c, place);
+  if (list.length === 1 && !list[0] && !` ${HOMES[c]![t]} `.match(new RegExp(` (\\*|${place}) `))) { console.log(`MAL nivel ${level} (${place}): ningún ${t} encaja`); bad++; }
+}
 if (bad) process.exit(1);

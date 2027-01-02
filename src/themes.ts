@@ -17,6 +17,25 @@ export type BackdropKind =
   | "taller" | "dino" | "volcan" | "hielo" | "castillo" | "oeste" | "fabrica" | "futuro" | "reloj"
   | "encantado" | "dulces" | "setas" | "biblioteca" | "gigante" | "islas" | "arcoiris" | "papel" | "espejo" | "torre"
   | "cohetes" | "luna" | "saturno" | "huesos" | "estacion" | "nebulosa" | "cometa" | "galaxia" | "trono";
+/** Ilustraciones por lugar, de la preferida a la de reserva. */
+export const PICTURES: Record<BackdropKind, number[]> = {
+  patio: [1], jardin: [1], parque: [1], campo: [1], granja: [1], gigante: [1],
+  calle: [2], mercado: [2], papel: [2], paris: [15, 2], venecia: [15, 2], marruecos: [13, 2],
+  bosque: [3], rio: [3], montana: [12, 3], nieve: [12, 3], hielo: [12, 3], kioto: [16, 3],
+  interior: [4], guarderia: [4], veterinario: [4], biblioteca: [4], aeropuerto: [4], cocina: [14, 4],
+  taller: [20, 4], fabrica: [20, 4], reloj: [20, 4],
+  fiesta: [5], circo: [5], dulces: [19, 5], arcoiris: [19, 5],
+  selva: [6], templo: [6], egipto: [13, 6],
+  playa: [11, 8], muelle: [11, 8], arrecife: [7], algas: [7], medusas: [7], naufragio: [7], cristal: [7], submarino: [7], abismo: [7], palacio: [7],
+  sabana: [8], dino: [8], volcan: [8], desierto: [13, 8], oeste: [13, 8],
+  noche: [9], cueva: [9], encantado: [9], setas: [9], espejo: [9], castillo: [18, 9], torre: [18, 9],
+  neon: [17, 10], futuro: [17, 10],
+  cohetes: [10], luna: [10], saturno: [10], huesos: [10], estacion: [10], nebulosa: [10], cometa: [10], galaxia: [10], trono: [10],
+  islas: [1],
+};
+/** Qué se ve en cada ilustración, por su número: de aquí sale qué traviesos encajan. */
+const SEEN = ["", "jardin", "calle", "bosque", "salon", "feria", "selva", "mar", "volcan", "encantado", "espacio", "playa", "nieve", "desierto", "cocina", "paris", "kioto", "neon", "castillo", "dulces", "fabrica"];
+export const placeOf = (t: { backdrop: BackdropKind }): string => SEEN[PICTURES[t.backdrop][0]!]!;
 export type GroundKind =
   | "grass" | "sand" | "sidewalk" | "floor" | "rug" | "snow" | "dirt" | "tiles" | "stone" | "wood"
   | "metal" | "candy" | "moon" | "brick" | "coral";

@@ -1,7 +1,8 @@
 // Generador determinista de niveles: la misma semilla produce siempre el mismo
 // recorrido. Un nivel es una cadena de «piezas» (huecos, norias, ventiladores,
 // cintas…) elegidas al azar entre las que su dificultad permite.
-import { type BossKind, CHAPTERS, chapterOf, isBossLevel, type Theme, themeOf } from "./themes";
+import { type BossKind, CHAPTERS, chapterOf, isBossLevel, placeOf, type Theme, themeOf } from "./themes";
+import { cast } from "./traviesos";
 
 export const TILE = 32;
 export const WORLD_H = 16; // alto del mundo en tiles
@@ -45,6 +46,8 @@ export interface Enemy {
   homeY: number; pace: number;
   /** Suelo que tiene debajo, hacia dónde mira, botes dados y dónde empezó el ataque. */
   floor: number; dir: 1 | -1; hops: number; ax: number; ay: number; id: number;
+  /** Si no es el de su capítulo, quién es: uno de los 31 (ver CLASSICS) o un suplente como "03-walker". */
+  who?: string;
   /** Gatito que llamó el Rey Gato durante la pelea. */
   minion?: boolean;
 }
@@ -741,6 +744,15 @@ export function generateLevel(level: number): LevelData {
     // sale el que tiene más compañía alrededor: así se aclaran los amontonamientos
     const crowd = (r: { x: number }) => list.reduce((a, q) => a + (Math.abs(q.x - r.x) < 12 * TILE ? q.w : 0), 0);
     list.reduce((a, r) => (crowd(r) > crowd(a) ? r : a)).drop();
+  }
+
+  /* ---------- quién es cada travieso: solo los que encajan con el fondo ---------- */
+  // Van por turnos desde un punto distinto en cada nivel, así salen todos y el mapa no cambia.
+  const turn: Partial<Record<EnemyType, number>> = {};
+  for (const e of enemies) {
+    const list = cast(e.type, chapterOf(level), placeOf(theme));
+    const n = (turn[e.type] = (turn[e.type] ?? level) + 1);
+    e.who = list[n % list.length];
   }
 
   const totalGems =
