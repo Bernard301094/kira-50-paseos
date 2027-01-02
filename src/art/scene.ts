@@ -1,10 +1,10 @@
 // Compone el fotograma: fondo, luz, mundo, personajes, partículas y ambiente.
-import { type Engine, PH, PW } from "../engine";
+import { type Engine, INK_TIME, PH, PW } from "../engine";
 import { type Burrow, TILE, type Zone } from "../level";
 import { getLang, tr } from "../i18n";
 import type { Theme } from "../themes";
 import {
-  castFor, drawBoss, drawBuddy, drawCage, drawCheckpoint, drawCrate, drawEnemy, drawFamily, drawGoal, drawHero, drawPeek, drawPickup, drawPicnic, drawShot, drawWaiting, inArms,
+  castFor, drawBoss, drawBuddy, drawCage, drawCheckpoint, drawCrate, drawEnemy, drawFamily, drawGoal, drawHero, drawPeek, drawPickup, drawPicnic, drawPuddle, drawShot, drawWaiting, inArms,
 } from "./actors";
 import { type Backdrop, backdropName, drawBackdrop, makeBackdrop } from "./backdrop";
 import { loadImage } from "./images";
@@ -91,6 +91,7 @@ export class Scene {
     for (const p of data.pickups) if (!p.taken && seen(p.x)) drawPickup(g, p, t);
     for (const e of data.enemies) if (e.alive && seen(e.x, e.w)) drawEnemy(g, e, t, th);
     if (eng.boss && data.arena && seen(eng.boss.x, eng.boss.w)) drawBoss(g, eng.boss, t, data.arena.groundY);
+    if (data.arena) for (const d of eng.puddles) drawPuddle(g, d, t, data.arena.groundY);
     for (const s of eng.shots) drawShot(g, s, t, th, data.arena?.groundY ?? 0);
     if (eng.buddy) drawBuddy(g, eng, eng.buddy, t);
     if (!inArms(eng)) drawHero(g, eng, t);
@@ -103,6 +104,8 @@ export class Scene {
     if (eng.mode !== "normal") speedLines(g, w, h, t, eng.mode === "dash");
     if (eng.zoneFlash > 0) { g.fillStyle = `rgba(255,255,255,${eng.zoneFlash ** 2 * 0.22})`; g.fillRect(0, 0, w, h); }
     if (eng.flash > 0) { g.fillStyle = `rgba(28,14,40,${Math.min(1, eng.flash)})`; g.fillRect(0, 0, w, h); }
+    if (eng.warpT > 0) timeWarp(g, w, h, eng.warp < 1, Math.min(1, eng.warpT * 2, (5.5 - eng.warpT) * 3), eng.warpT);
+    if (eng.inkT > 0) this.ink(g, w, h, scale); else this.inkArt = null;
     this.vignette ??= makeVignette(w, h);
     g.drawImage(this.vignette, 0, 0, w, h);
 
@@ -198,6 +201,39 @@ export class Scene {
   }
 
   /** De noche se oscurece todo menos lo que rodea a Kira. */
+  private inkArt: { spots: HTMLCanvasElement; mask: HTMLCanvasElement } | null = null;
+  /** Manchas de tinta sobre la pantalla. Alrededor de la perrita siempre queda un claro. */
+  private ink(g: G, w: number, h: number, scale: number) {
+    const { eng } = this;
+    const W = Math.ceil(w / 2), H = Math.ceil(h / 2); // a media resolución: son manchas
+    if (!this.inkArt || this.inkArt.spots.width !== W || this.inkArt.spots.height !== H) {
+      const spots = canvas(W, H), k = ctx2d(spots), n = eng.boss?.turn ?? 1, size = Math.min(W, H);
+      const blob = (x: number, y: number, r: number, s: number) => {
+        // borde ondulado: curvas suaves entre puntos a distinta distancia
+        const n2 = 11, at = (i: number): [number, number] => { const q = ((i % n2) / n2) * TAU, d = r * (0.82 + hash(s + (i % n2) * 3) * 0.34); return [x + Math.cos(q) * d, y + Math.sin(q) * d]; };
+        k.fillStyle = rg(k, x - r * 0.3, y - r * 0.3, r * 0.1, r * 1.2, "#2b2a66", "#14133a", "#0d0c2a");
+        k.beginPath();
+        for (let i = 0; i <= n2; i++) { const [x1, y1] = at(i), [x2, y2] = at(i + 1); const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; if (i === 0) k.moveTo(mx, my); else k.quadraticCurveTo(x1, y1, mx, my); }
+        k.fill();
+        for (let i = 0; i < 3; i++) { const dx = (i - 1) * r * 0.5, len = r * (0.9 + hash(s + i) * 0.9); rr(k, x + dx - r * 0.07, y, r * 0.14, len, r * 0.07, "#0d0c2a"); el(k, x + dx, y + len, r * 0.11, r * 0.14, "#0d0c2a"); }
+        for (let i = 0; i < 7; i++) { const a = hash(s + i * 5) * TAU, d = r * (1.15 + hash(s + i * 9) * 0.5); el(k, x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.09, r * 0.09, "#0d0c2a"); }
+        el(k, x - r * 0.36, y - r * 0.4, r * 0.2, r * 0.09, "rgba(150,160,255,.5)", -0.6);
+      };
+      const places = [[0.14, 0.34], [0.36, 0.22], [0.6, 0.36], [0.84, 0.26], [0.26, 0.7], [0.5, 0.66], [0.76, 0.68]] as const;
+      places.forEach(([x, y], i) => blob(W * (x + (hash(n * 7 + i) - 0.5) * 0.08), H * (y + (hash(n * 5 + i) - 0.5) * 0.08), size * (0.14 + hash(n + i * 3) * 0.08), n * 31 + i * 17));
+      this.inkArt = { spots, mask: canvas(W, H) };
+    }
+    const { spots, mask } = this.inkArt, m = ctx2d(mask), age = INK_TIME - eng.inkT;
+    const x = ((eng.px + PW / 2 - eng.camX) * scale) / 2, y = ((eng.py + PH / 2 - eng.camY) * scale) / 2;
+    m.globalCompositeOperation = "source-over"; m.clearRect(0, 0, W, H);
+    m.drawImage(spots, 0, age * H * 0.018); // resbala despacio
+    m.globalCompositeOperation = "destination-out";
+    m.fillStyle = rg(m, x, y, 24 * scale, 52 * scale, "rgba(0,0,0,1)", "rgba(0,0,0,0)"); m.fillRect(0, 0, W, H);
+    g.globalAlpha = Math.min(1, age * 7) * Math.min(1, eng.inkT / 1.1) * 0.93;
+    g.drawImage(mask, 0, 0, w, h);
+    g.globalAlpha = 1;
+  }
+
   private night(g: G, w: number, h: number, scale: number) {
     const { eng } = this;
     const th = eng.data.theme;
@@ -208,6 +244,18 @@ export class Scene {
     g.fillStyle = rg(g, x, y, 60 * scale, Math.max(w, h) * 0.62, al(c, 0), al(c, a * 0.6), al(c, a));
     g.fillRect(0, 0, w, h);
   }
+}
+
+/** El poder de Don Tictac: un reloj enorme y transparente que gira despacio o deprisa. */
+function timeWarp(g: G, w: number, h: number, slow: boolean, a: number, left: number) {
+  const c = slow ? "#8fd0ff" : "#ffb04a", r = h * 0.4;
+  g.globalAlpha = 0.2 * a; g.fillStyle = slow ? "#1c4a8a" : "#a84a10"; g.fillRect(0, 0, w, h);
+  g.save(); g.translate(w / 2, h * 0.5); g.globalAlpha = 0.36 * a; g.strokeStyle = c; g.lineCap = "round";
+  g.lineWidth = 7; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+  for (let i = 0; i < 12; i++) { const q = (i / 12) * TAU; li(g, [Math.cos(q) * r * 0.84, Math.sin(q) * r * 0.84, Math.cos(q) * r * 0.93, Math.sin(q) * r * 0.93], c, i % 3 ? 4 : 8); }
+  const turn = (5.5 - left) * (slow ? 0.7 : 7);
+  li(g, [0, 0, Math.cos(turn) * r * 0.76, Math.sin(turn) * r * 0.76], c, 6); li(g, [0, 0, Math.cos(turn / 12 - 1) * r * 0.5, Math.sin(turn / 12 - 1) * r * 0.5], c, 10);
+  g.restore(); g.globalAlpha = 1;
 }
 
 /** Unidades de pantalla por unidad de mundo: se ven al menos 11 tiles de alto o 12 de ancho. */

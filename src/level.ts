@@ -37,6 +37,8 @@ export interface Enemy {
   alive: boolean; t: number; squash: number;
   /** Enfriamiento del disparo o fase de la voltereta. */
   cool: number;
+  /** Gatito que llamó el Rey Gato durante la pelea. */
+  minion?: boolean;
 }
 export interface Pickup {
   x: number; y: number;

@@ -41,7 +41,8 @@ const PT = {
   "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar.":
     "Cada fase esconde uma toca brilhante. Suba no tronco oco e fique parada para entrar.",
   "Jefes": "Chefões",
-  "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo.": "Desvie até eles ficarem tontos e pule em cima. Há um no fim de cada capítulo.",
+  "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo, y desde el sexto tienen un poder propio.":
+    "Desvie até eles ficarem tontos e pule em cima. Há um no fim de cada capítulo, e a partir do sexto eles têm um poder próprio.",
   "Picnic": "Piquenique",
   "En los paseos 5, 15, 25… Bernard y Thays las esperan en una manta. Kira corre con Bernard y Nina con Thays: un abrazo llena los corazones y da un poder.":
     "Nos passeios 5, 15, 25… Bernard e Thays esperam por elas em uma toalha. Kira corre para o Bernard e Nina para a Thays: um abraço enche os corações e dá um poder.",
@@ -158,6 +159,13 @@ const PT = {
   "¡Nina está encerrada!": "A Nina está presa!",
   "+1 huesito": "+1 ossinho",
   "¡Espera a que se maree!": "Espere ele ficar tonto!",
+  "¡Espera a que se agriete!": "Espere a rocha rachar!",
+  "¡Coraza de roca!": "Armadura de pedra!",
+  "¡Tinta!": "Tinta!",
+  "¡Tiempo lento!": "Tempo lento!",
+  "¡Tiempo rápido!": "Tempo rápido!",
+  "¡No pises los charcos!": "Não pise nas poças!",
+  "¡A mí, gatitos!": "Venham, gatinhos!",
   "¡Bebedero! Punto de control": "Bebedouro! Lugar salvo",
   "¡Madriguera secreta!": "Toca secreta!",
   "¡Cuidado!": "Cuidado!",

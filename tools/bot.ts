@@ -15,7 +15,7 @@ function clone(e: Engine): Engine {
   const near = <T extends { x: number }>(list: T[]) => list.map((o) => (o.x > lo && o.x < hi ? { ...o } : o));
   const platforms = near(d.platforms);
   return {
-    ...e, zonesDone: [...e.zonesDone], shots: e.shots.map((s) => ({ ...s })), boss: e.boss ? { ...e.boss } : null,
+    ...e, zonesDone: [...e.zonesDone], shots: e.shots.map((s) => ({ ...s })), boss: e.boss ? { ...e.boss } : null, puddles: e.puddles.map((d) => ({ ...d })),
     buddy: null, friendT: 0,
     groundPlatform: e.groundPlatform ? platforms[d.platforms.indexOf(e.groundPlatform)]! : null,
     data: {

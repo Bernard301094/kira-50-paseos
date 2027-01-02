@@ -23,6 +23,9 @@ puede cambiar en la portada.
 - **Hueso de oro:** cada nivel esconde una madriguera (un tronco hueco que
   brilla). Súbete y quédate quieta para entrar en la sala secreta.
 - **Jefes:** esquiva sus ataques hasta que se mareen y salta encima.
+  Desde el sexto tienen un poder propio: el Guardián se cubre de roca, el Pulpo
+  tapa la pantalla con tinta, Don Tictac frena o acelera el tiempo, la Bruja deja
+  charcos que queman y el Rey Gato, con media vida, llama a dos gatitos.
 - **Nina:** está encerrada en el nivel 10. Al rescatarla te espera en la caseta y
   se asoma por algunas cajas: golpéalas y corre contigo 15 segundos, recoge
   huesitos y espanta a los traviesos. Al completar el nivel 20 puedes jugar con

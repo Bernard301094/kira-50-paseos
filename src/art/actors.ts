@@ -1,6 +1,6 @@
 // Personajes: recortes ilustrados movidos como marionetas (balanceo, estirar y
 // aplastar).
-import { type Boss, type Buddy, CAGE_HIGH, cageX, type Engine, FAVORITE, type Hero, type Human, otherHero, PH, PW, RESCUE_LEVEL, seatX, type Shot } from "../engine";
+import { type Boss, type Buddy, CAGE_HIGH, cageX, type Engine, FAVORITE, type Hero, type Human, otherHero, PH, PUDDLE_LIFE, type Puddle, PW, RESCUE_LEVEL, seatX, type Shot } from "../engine";
 import type { Enemy, EnemyType, Pickup } from "../level";
 import type { BossKind, CritterKind, Theme } from "../themes";
 import { imageNow } from "./images";
@@ -41,7 +41,7 @@ const TALL: Partial<Record<EnemyType, number>> = { charger: 42, shooter: 42, wal
 const castOf = (t: EnemyType, c: CritterKind) => CAST[t][c] ?? CAST[t].classic;
 
 export function drawEnemy(g: G, e: Enemy, t: number, th: Theme) {
-  const s = cut(castOf(e.type, th.critters), TALL[e.type] ?? 36);
+  const s = e.minion ? cut("gatonegro", 36) : cut(castOf(e.type, th.critters), TALL[e.type] ?? 36);
   const air = e.type === "flyer" || e.type === "swooper" || e.type === "bomber";
   const cx = e.x + e.w / 2;
   const by = e.y + e.h;
@@ -90,14 +90,56 @@ export function drawBoss(g: G, b: Boss, t: number, groundY: number) {
   else if (b.state === "charge") { rot = b.face * 0.1; dy = -Math.abs(Math.sin(t * 19)) * 5; }
   else if (b.state === "tired") { rot = Math.sin(t * 5) * 0.08; sy *= 0.9 + Math.sin(t * 4) * 0.02; sx *= 1.05; }
   else if (b.state === "hit") { dx = Math.sin(t * 60) * 5; rot = Math.sin(t * 22) * 0.16; }
-  else if (b.state === "hover" || b.state === "dive") { rot = Math.sin(t * 5) * 0.05; sx *= 1 + Math.sin(t * 15) * 0.05; }
+  else if (b.state === "hover" || b.state === "dive" || b.state === "potion") { rot = Math.sin(t * 5) * 0.05; sx *= 1 + Math.sin(t * 15) * 0.05; }
+  else if (b.state === "ink") { const k = Math.min(1, b.t / 0.45); if (b.count) { sx *= 1.06; sy *= 0.94 + Math.sin(t * 24) * 0.03; } else { sx *= 1 + k * 0.16; sy *= 1 + k * 0.1; dx = Math.sin(t * 40) * k * 2; } }
+  else if (b.state === "time") { rot = Math.sin(t * 30) * 0.12; dy = -Math.abs(Math.sin(t * 15)) * 6; }
+  else if (b.state === "cats") { dy = -Math.abs(Math.sin(t * 11)) * 9; sy *= 1 + Math.sin(t * 22) * 0.04; }
+  else if (b.state === "armor") { dx = b.count >= 3 ? Math.sin(t * 46) * 2 : 0; sy *= 0.94; }
   else if (away) { dy = -b.t * b.t * 190; rot = b.t * 9; g.globalAlpha = Math.max(0, 1 - b.t / 1.5); sx *= 1 - b.t * 0.3; sy *= 1 - b.t * 0.3; }
   else { const k = Math.sin(t * 3.2); sy *= 1 + k * 0.025; sx *= 1 - k * 0.02; }
   put(g, s, cx + dx, by + 3 + dy, sx, sy, rot);
   if (b.state === "hit" && Math.floor(t * 20) % 2) { g.globalCompositeOperation = "lighter"; g.globalAlpha = 0.55; put(g, s, cx + dx, by + 3 + dy, sx, sy, rot); g.globalCompositeOperation = "source-over"; }
   g.globalAlpha = 1;
+  if (b.state === "armor") drawArmor(g, cx + dx, by + 3, b, t);
   if (b.state === "tired") for (let i = 0; i < 5; i++) { const a = t * 3.4 + (i * 6.28) / 5; star(g, cx + Math.cos(a) * 42, by - s.h * 0.92 + Math.sin(a) * 10, 7 + Math.sin(a) * 1.6, i % 2 ? "#ffe066" : "#fff6c8", t * 4); }
   if (b.state === "tell") { const k = 1 + Math.sin(t * 18) * 0.14; g.save(); g.translate(cx, by - s.h - 12); g.scale(k, k); rr(g, -4, -24, 8, 16, 4, "#ffdf4a"); el(g, 0, -2, 4.4, 4.4, "#ffdf4a"); g.restore(); }
+}
+
+/** Placas de la coraza del Guardián mirando a la derecha: [x, y, radio, giro]. La cabeza queda fuera. Se separan y brillan al agrietarse. */
+const PLATES: [number, number, number, number][] = [
+  [-54, -18, 23, 0.2], [-14, -14, 21, 1.1], [26, -16, 22, 2.3], [58, -15, 19, 0.9], [-60, -52, 21, 1.4], [-30, -48, 26, 0.7], [8, -42, 25, 1.9], [-44, -80, 21, 2.8], [-12, -80, 20, 2.1], [40, -40, 17, 0.4],
+];
+function drawArmor(g: G, x: number, y: number, b: Boss, t: number) {
+  const grow = Math.min(1, b.t / 0.25);
+  glow(g, x, y - 55, 86, "#ff9a30", 0.12 + b.count * 0.16 + Math.sin(t * 9) * 0.04);
+  PLATES.forEach(([px, py, r, a], i) => {
+    const s = sprite(`placa${i}`, r * 2 + 12, r * 2 + 12, r + 6, r + 6, (k) => {
+      const n = 7, p: string[] = [];
+      for (let j = 0; j < n; j++) { const q = a + (j / n) * 6.283, d = r * (0.84 + ((i * 7 + j * 13) % 10) / 60); p.push(`${j ? "L" : "M"}${(Math.cos(q) * d).toFixed(1)} ${(Math.sin(q) * d).toFixed(1)}`); }
+      pa(k, p.join(" ") + " Z", vg(k, -r, r, "#c9c3b0", "#938d7c", "#5b564c"), "#2f2922", 2.6);
+      li(k, [-r * 0.5, -r * 0.35, -r * 0.1, -r * 0.5, r * 0.3, -r * 0.42], "rgba(255,255,240,.55)", 2.4);
+      li(k, [-r * 0.3, r * 0.3, r * 0.1, r * 0.12, r * 0.42, r * 0.34], "rgba(40,34,28,.45)", 1.6);
+    });
+    const out = 1 + b.count * 0.045;
+    put(g, s, x + px * out * b.face, y + py * out * 0.98, grow, grow, Math.sin(t * 30 + i) * 0.012 * b.count);
+  });
+  // grietas encendidas: una más por cada pisotón
+  const cracks = [[-34, -98, -26, -74, -40, -56, -22, -34], [-70, -46, -52, -36, -58, -20, -40, -6], [16, -66, 6, -46, 18, -30, 8, -8]];
+  for (let i = 0; i < Math.min(3, b.count); i++) { const c = cracks[i]!.map((v, j) => (j % 2 ? v + y : v * b.face + x)); li(g, c, "rgba(255,120,20,.55)", 8); li(g, c, "#ffd873", 3); }
+}
+
+/** Charco de poción: avisa al crecer, burbujea y se seca. */
+export function drawPuddle(g: G, d: Puddle, t: number, groundY: number) {
+  const k = Math.min(1, d.t / 0.3) * Math.min(1, (PUDDLE_LIFE - d.t) / 0.45);
+  if (k <= 0) return;
+  const w = (d.w / 2 + 5) * k;
+  glow(g, d.x, groundY - 4, 48 * k, "#ff7a2c", 0.5 + Math.sin(t * 8) * 0.1);
+  el(g, d.x, groundY + 2, w, 6.5 * k, "#8a2410"); el(g, d.x, groundY + 0.5, w * 0.94, 5 * k, "#ff7a24"); el(g, d.x - w * 0.2, groundY - 1, w * 0.5, 2 * k, "#ffd06a");
+  for (let i = 0; i < 4; i++) {
+    const p = (t * 1.3 + i * 0.27 + d.x * 0.01) % 1, bx = d.x + (i - 1.5) * w * 0.44;
+    g.globalAlpha = (1 - p) * k; el(g, bx, groundY - p * 24, 4.2 - p * 2, 4.2 - p * 2, "#ffb04a"); el(g, bx - 1, groundY - p * 24 - 1, 1.2, 1.2, "#fff4d0");
+  }
+  g.globalAlpha = 1;
 }
 
 /* ---------- proyectiles ---------- */
@@ -111,6 +153,17 @@ export function drawShot(g: G, s: Shot, t: number, th: Theme, groundY: number) {
   if (s.kind === "wave") {
     const d = Math.sign(s.vx);
     put(g, sprite("wave" + th.accent, 50, 40, 25, 34, (k) => { pa(k, "M-20 2 C-12 -4 -8 -26 8 -24 C18 -22 16 -12 10 -12 C14 -6 18 -2 20 2 Z", vg(k, -26, 2, "#ffffff", light(th.accent, 0.45), th.accent)); }), s.x, groundY + 1, d, 1 + Math.sin(t * 20) * 0.1);
+    return;
+  }
+  if (s.kind === "potion") {
+    glow(g, s.x, s.y, 24, "#ff8a30", 0.6);
+    put(g, sprite("pocion", 34, 42, 17, 22, (k) => {
+      el(k, 0, 5, 12, 12, "#3a1c10"); el(k, 0, 5, 10.2, 10.2, "#e8f4f0"); pa(k, "M-9.6 3 Q-4 0 0 3 T9.6 3 A10 10 0 0 1 -9.6 3 Z", vg(k, 2, 15, "#ffb040", "#f0601c")); rr(k, -4.5, -13, 9, 9, 2, "#3a1c10"); rr(k, -3, -12, 6, 8, 1, "#dcece8"); rr(k, -4.5, -18, 9, 6, 2, "#9a6236"); el(k, -4, 1, 2, 3.4, "#ffffff");
+    }), s.x, s.y, 1, 1, Math.sin(t * 9) * 0.35);
+    return;
+  }
+  if (s.kind === "rock") {
+    put(g, sprite("roca", 36, 36, 18, 18, (k) => { pa(k, "M-12 -5 L-4 -13 L9 -10 L13 1 L7 12 L-6 11 L-13 4 Z", vg(k, -13, 12, "#c9c3b0", "#8a8474", "#57524a"), "#2f2922", 2.4); li(k, [-5, -6, 2, -1, -1, 6], "#ffb04a", 2.2); }), s.x, s.y, 1, 1, s.rot * 1.4);
     return;
   }
   const skin = s.kind === "nut" ? (th.critters === "robot" || th.critters === "space" ? "bolt" : th.critters === "sea" || th.critters === "beach" ? "ink" : "nut") : s.boss ? "boss" : "bomb";
@@ -395,5 +448,6 @@ export function castFor(th: Theme, boss: BossKind | null, people: boolean): stri
   for (const p of ["quieta", "corre1", "corre2", "corre3", "salta", "cae", "golpe"]) list.push(`kira-${p}`, `nina-${p}`);
   if (people) for (const p of ["el-saluda", "el-abraza", "el-sentado", "el-carga", "ella-saluda", "ella-abraza", "ella-sentada", "ella-carga"]) list.push(p);
   if (boss) list.push(`jefe-${boss}`);
+  if (boss === "reygato") list.push("gatonegro"); // sus gatitos
   return [...new Set(list)];
 }

@@ -90,6 +90,13 @@ export class Sfx implements Sounds {
   bossHit() { this.tone(420, 0.3, "square", 0.09, 90); this.tune([523, 784], 0.16, 0.08, 0.08); }
   bossDown() { if (!this.play("sonido-jefe-vencido", 0.34)) { this.bossHit(); this.tune([784, 988, 1175, 1568], 0.18, 0.07, 0.11); } }
   hug() { if (!this.play("sonido-abrazo", 0.28)) this.tune([659, 784, 988, 1319, 1568, 1976], 0.24, 0.08, 0.11); }
+  /* poderes de los jefes */
+  crack() { this.tone(150, 0.16, "sawtooth", 0.09, 55); this.tone(900, 0.05, "square", 0.03, 300); this.tone(80, 0.3, "sine", 0.2, 40, 0.03); }
+  ink() { this.tone(380, 0.3, "sine", 0.16, 60); this.tone(210, 0.35, "triangle", 0.12, 45, 0.06); }
+  /** Tictac que se frena o que se acelera. */
+  clock(slow: boolean) { let t = 0; for (let i = 0; i < 7; i++) { this.tone(i % 2 ? 1180 : 1560, 0.045, "square", 0.05, undefined, t); t += slow ? 0.08 + i * 0.035 : 0.29 - i * 0.038; } }
+  glass() { this.tone(1900, 0.09, "triangle", 0.07, 900); this.tone(2500, 0.07, "sine", 0.05, 1500, 0.03); this.tone(240, 0.28, "sine", 0.1, 90, 0.05); }
+  meow() { for (const [d, k] of [[0, 1], [0.24, 1.2]] as const) { this.tone(560 * k, 0.12, "sawtooth", 0.05, 860 * k, d); this.tone(860 * k, 0.2, "sawtooth", 0.05, 480 * k, d + 0.1); } }
   cage() { this.play("sonido-jaula", 0.32, 1, 0.5); }
   burrow() { this.tone(500, 0.45, "sine", 0.12, 120); }
   power() { if (!this.play("sonido-poder", 0.24)) this.tune([523, 659, 784, 1047], 0.16, 0.06); }

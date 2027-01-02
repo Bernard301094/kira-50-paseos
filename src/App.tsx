@@ -169,7 +169,7 @@ function Help({ onClose }: { onClose: () => void }) {
     ["Traviesos", "Cáeles encima. Los que tienen pinchos no se pueden pisar."],
     ["Estrellas", "Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes."],
     ["Hueso de oro", "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar."],
-    ["Jefes", "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo."],
+    ["Jefes", "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo, y desde el sexto tienen un poder propio."],
     ["Picnic", "En los paseos 5, 15, 25… Bernard y Thays las esperan en una manta. Kira corre con Bernard y Nina con Thays: un abrazo llena los corazones y da un poder."],
     ["Zonas especiales", "En vuelo, toca para aletear. En cohete, mantén para subir. En carrera, solo salta."],
     ["Bajo el agua", "Toca SALTAR varias veces para nadar."],
@@ -444,6 +444,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
           pct: z ? Math.floor(((eng.px - z.x1) / (z.x2 - z.x1)) * 50) * 2 : 0,
         };
         if (!(eng.won && level === TOTAL_LEVELS)) music.follow(eng, dt);
+        music.speed(eng.warpT > 0 ? eng.warp : 1);
         setHud((p) => ((Object.keys(n) as (keyof Hud)[]).every((k) => p[k] === n[k]) ? p : n));
       }
       scene.draw(g, w, h, dpr);

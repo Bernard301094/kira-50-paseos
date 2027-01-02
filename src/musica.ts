@@ -27,7 +27,7 @@ function songFor(eng: Engine, now: Song | null): Song {
   return chapterSong(eng.data.level);
 }
 
-interface Playing { song: Song; src: AudioBufferSourceNode; gain: GainNode; at: number; offset: number }
+interface Playing { song: Song; src: AudioBufferSourceNode; gain: GainNode; at: number; offset: number; rate: number }
 const KEEP = 3; // canciones abiertas a la vez: cada minuto ocupa unos 23 MB
 
 export class Music {
@@ -52,6 +52,11 @@ export class Music {
     this.level = level;
     const ctx = this.out.ctx;
     if (ctx && this.now) this.now.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.15);
+  }
+  /** La canción también se frena o se acelera con Don Tictac. */
+  speed(k: number) {
+    const ctx = this.out.ctx;
+    if (ctx && this.now && this.now.rate !== k) { this.now.rate = k; this.now.src.playbackRate.setTargetAtTime(k < 1 ? 0.8 : k > 1 ? 1.18 : 1, ctx.currentTime, 0.15); }
   }
   /** Descarga antes de que hagan falta las canciones de un nivel. */
   prepare(songs: Song[]) { if (this.out.ctx && this.out.musicOn) for (const s of songs) void this.load(s); }
@@ -95,7 +100,7 @@ export class Music {
     src.connect(gain).connect(music);
     const offset = this.left.get(song) ?? info.start ?? 0;
     src.start(0, offset);
-    this.now = { song, src, gain, at: ctx.currentTime, offset };
+    this.now = { song, src, gain, at: ctx.currentTime, offset, rate: 1 };
   }
   private stop() {
     const n = this.now, ctx = this.out.ctx!;

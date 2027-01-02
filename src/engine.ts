@@ -14,7 +14,7 @@ export interface Particle {
 }
 export interface FloatText { x: number; y: number; text: string; life: number; color: string }
 export type Mode = "normal" | ZoneKind;
-export type ShotKind = "nut" | "bomb" | "wave" | "rain" | "toss";
+export type ShotKind = "nut" | "bomb" | "wave" | "rain" | "toss" | "potion" | "rock";
 export interface Shot {
   kind: ShotKind; x: number; y: number; vx: number; vy: number; g: number; r: number;
   life: number; rot: number;
@@ -22,12 +22,21 @@ export interface Shot {
   warn: number; boss: boolean;
 }
 
-export type BossState = "wait" | "intro" | "tell" | "charge" | "hop" | "volley" | "hover" | "dive" | "rain" | "tired" | "hit" | "gone";
-type Attack = "charge" | "hops" | "volley" | "swoop" | "rain";
+export type BossState = "wait" | "intro" | "tell" | "charge" | "hop" | "volley" | "hover" | "dive" | "rain" | Power | "tired" | "hit" | "gone";
+/** Poderes propios: coraza del Guardián, tinta del Pulpo, tiempo de Don Tictac, pociones de la Bruja y gatitos del Rey Gato. */
+type Power = "armor" | "ink" | "time" | "potion" | "cats";
+type Attack = "charge" | "hops" | "volley" | "swoop" | "rain" | Power;
+/** Charco de poción: quema mientras está vivo. */
+export interface Puddle { x: number; w: number; t: number }
+export const PUDDLE_LIFE = 3.8;
+export const INK_TIME = 5;
+export const ARMOR_STEP = 1.1;
 export interface Boss {
   kind: BossKind; x: number; y: number; w: number; h: number; vx: number; vy: number;
   hp: number; maxHp: number; state: BossState; t: number; face: 1 | -1;
   turn: number; next: Attack; count: number; squash: number;
+  /** Veces que usó su poder, o turnos que faltan para repetirlo (Rey Gato). */
+  power: number;
 }
 
 export type Hero = "kira" | "nina";
@@ -70,6 +79,9 @@ export interface Engine {
   time: number; invuln: number; area: number; burrowT: number;
   respawnX: number; respawnY: number;
   shots: Shot[]; boss: Boss | null; fighting: boolean;
+  puddles: Puddle[];
+  /** Segundos de tinta en la pantalla y de tiempo alterado; warp es la velocidad del tiempo. */
+  inkT: number; warpT: number; warp: number;
   won: boolean; seed: number;
   hero: Hero;
   /** La amiga ya está libre: espera en la caseta y se asoma por algunas cajas. */
@@ -89,6 +101,7 @@ export interface Sounds {
   spring(): void; checkpoint(): void; bump(): void; power(): void; win(): void; lose(): void;
   bark(who: Hero): void; swim(): void; shot(): void; thud(): void; roar(enter?: boolean): void; bossHit(): void; burrow(): void; golden(): void;
   /** Golpe que paran el escudo o las alas. */ guard(): void; flag(): void; hug(): void; cage(): void; bossDown(): void;
+  crack(): void; ink(): void; clock(slow: boolean): void; glass(): void; meow(): void;
 }
 export interface Events { onWin(): void; onGameOver(): void }
 
@@ -105,11 +118,11 @@ const BOSS_ATTACKS: Record<BossKind, Attack[]> = {
   murcielago: ["swoop", "volley"],
   galletero: ["volley", "hops"],
   pinata: ["hops", "rain"],
-  guardian: ["hops", "charge", "rain"],
-  pulpo: ["volley", "swoop", "rain"],
-  reloj: ["charge", "rain", "hops"],
-  bruja: ["swoop", "rain", "volley"],
-  reygato: ["hops", "charge", "swoop", "rain"],
+  guardian: ["hops", "armor", "charge", "rain"],
+  pulpo: ["volley", "ink", "swoop", "rain"],
+  reloj: ["charge", "time", "rain", "hops"],
+  bruja: ["swoop", "potion", "rain", "volley"],
+  reygato: ["hops", "charge", "swoop", "rain"], // y con media vida llama a los gatitos
 };
 const FLYING: BossKind[] = ["murcielago", "bruja"];
 export const bossFlies = (k: BossKind) => FLYING.includes(k);
@@ -122,7 +135,7 @@ function makeBoss(data: LevelData): Boss | null {
   const h = 78;
   return {
     kind: a.boss, x: a.x2 - w - 70, y: a.groundY - h, w, h, vx: 0, vy: 0, hp, maxHp: hp,
-    state: "wait", t: 0, face: -1, turn: 0, next: BOSS_ATTACKS[a.boss][0]!, count: 0, squash: 0,
+    state: "wait", t: 0, face: -1, turn: 0, next: BOSS_ATTACKS[a.boss][0]!, count: 0, squash: 0, power: 0,
   };
 }
 
@@ -134,7 +147,7 @@ export function createEngine(level: number, fx = true, hero: Hero = "kira", frie
     coyote: 0, jumpBuffer: 0, jumpsUsed: 0, strokeT: 0, wingsT: 0, shieldT: 0, magnetT: 0, speedT: 0,
     mode: "normal", zonesDone: [], hearts: 3, gems: 0, starsGot: 0, golden: false, deaths: 0,
     time: 0, invuln: 0, area: 0, burrowT: 0, respawnX: data.startX, respawnY: data.startY,
-    shots: [], boss: makeBoss(data), fighting: false, won: false, seed: level * 31 + 7, fx,
+    shots: [], boss: makeBoss(data), fighting: false, puddles: [], inkT: 0, warpT: 0, warp: 1, won: false, seed: level * 31 + 7, fx,
     hero, friend, rescued: false, friendT: 0, buddy: null, hugT: 0, hugged: false,
     camX: 0, camY: 0, zoom: 1, shake: 0, runT: 0, squash: 0, skid: 0, dustT: 0, sparkleT: 0, zoneFlash: 0,
     fallVy: 0, hurtT: 0, flash: 0, particles: [], floats: [], gemCombo: 0, comboT: 0, slow: 0,
@@ -157,7 +170,14 @@ export function revive(eng: Engine) {
   eng.shots = [];
   if (eng.boss && eng.boss.state !== "gone") eng.boss = makeBoss(eng.data);
   eng.fighting = false;
+  clearPowers(eng);
   respawn(eng);
+}
+/** Al terminar o repetir la pelea no queda nada de los poderes. */
+function clearPowers(eng: Engine) {
+  eng.puddles = []; eng.inkT = 0; eng.warpT = 0;
+  for (const e of eng.data.enemies) if (e.minion && e.alive) { e.alive = false; burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#c9b8ff", 10, 150); }
+  eng.data.enemies = eng.data.enemies.filter((e) => !e.minion);
 }
 
 /* ---------- utilidades ---------- */
@@ -230,6 +250,7 @@ export const DROP_TELL = 0.45;
 
 /** Divide el paso para que la física sea igual a 60, 90 o 120 Hz. */
 export function updateEngine(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: number, viewH: number, ev: Events) {
+  if (eng.warpT > 0) { eng.warpT -= dt; dt *= eng.warp; } // Don Tictac juega con el tiempo
   const n = Math.max(1, Math.ceil(dt / 0.0115));
   for (let i = 0; i < n; i++) {
     const over = step(eng, dt / n, input, sfx, viewW, ev);
@@ -523,9 +544,10 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       e.alive = false;
       eng.vy = (input.jump ? -780 : -560) * Math.sqrt(gk);
       eng.jumpsUsed = 1;
-      eng.gems += 1;
       sfx.stomp();
       burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#ffd166", 12, 170);
+      if (e.minion) continue; // los gatitos del Rey no dan huesitos
+      eng.gems += 1;
       say(eng, e.x + e.w / 2, e.y - 8, tr("+1 huesito"), "#fff3d6");
     } else if (hurt(eng, sfx, ev, rolling, e.x + e.w / 2)) return true;
   }
@@ -541,7 +563,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
         eng.jumpsUsed = 1;
         boss.squash = 1;
         if (boss.state === "tired") hitBoss(eng, boss, sfx);
-        else { sfx.bump(); if (boss.state !== "hit") say(eng, boss.x + boss.w / 2, boss.y - 14, tr("¡Espera a que se maree!"), "#ffffff"); }
+        else { sfx.bump(); if (boss.state !== "hit") say(eng, boss.x + boss.w / 2, boss.y - 14, tr(boss.state === "armor" ? "¡Espera a que se agriete!" : "¡Espera a que se maree!"), "#ffffff"); }
       } else if (boss.state !== "tired" && boss.state !== "hit") {
         if (hurt(eng, sfx, ev, false, boss.x + boss.w / 2)) return true;
       }
@@ -563,11 +585,27 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     }
     if (s.boss && arena && s.kind !== "wave" && s.y > arena.groundY - s.r) {
       s.life = 99;
-      burst(eng, s.x, s.y, "#ffe0b0", 6, 110);
+      if (s.kind === "potion") {
+        eng.puddles.push({ x: s.x, w: 66, t: 0 });
+        sfx.glass();
+        burst(eng, s.x, arena.groundY - 4, "#ff8a3c", 14, 170);
+      } else burst(eng, s.x, s.y, "#ffe0b0", 6, 110);
     }
     if (s.boss && arena && (s.x < arena.x1 - 20 || s.x > arena.x2 + 20)) s.life = 99;
   }
   if (eng.shots.length) eng.shots = eng.shots.filter((s) => s.life < (s.kind === "bomb" ? 3 : 6) && s.y < WORLD_H * TILE + 60);
+
+  /* ----- charcos de poción y tinta ----- */
+  for (const d of eng.puddles) {
+    d.t += dt;
+    // da un instante para apartarse, y al final ya no quema
+    if (d.t < 0.3 || d.t > PUDDLE_LIFE - 0.4 || !arena) continue;
+    if (eng.onGround && !eng.groundPlatform && eng.py + PH > arena.groundY - 6 && Math.abs(pcx - d.x) < d.w / 2) {
+      if (hurt(eng, sfx, ev, true, d.x)) return true;
+    }
+  }
+  if (eng.puddles.length) eng.puddles = eng.puddles.filter((d) => d.t < PUDDLE_LIFE);
+  eng.inkT = Math.max(0, eng.inkT - dt);
 
   /* ----- recoger ----- */
   for (const p of data.pickups) {
@@ -855,6 +893,7 @@ function hitBoss(eng: Engine, b: Boss, sfx: Sounds) {
   if (b.hp > 0) { setBoss(b, "hit"); say(eng, x, b.y - 18, tr(b.hp === 1 ? "¡Solo queda uno!" : "¡Buen golpe!"), "#ffe066"); return; }
   setBoss(b, "gone");
   eng.shots = [];
+  clearPowers(eng);
   eng.gems += BOSS_PRIZE;
   eng.slow = 0.7;
   say(eng, x, b.y - 24, tr("¡Jefe vencido! +{n} huesitos", { n: BOSS_PRIZE }), "#ffe066");
@@ -914,8 +953,9 @@ function updateBuddy(eng: Engine, dt: number, sfx: Sounds) {
     b.away = true;
     if (fly(e.x + e.w / 2 - PW / 2, e.y + e.h - PH, 640) < 16) {
       e.alive = false;
-      if (e.type !== "spiky") eng.gems += 1;
-      say(eng, e.x + e.w / 2, e.y - 10, tr(e.type === "spiky" ? "¡Guau!" : "¡Guau! +1 huesito"), "#ffd1e0");
+      const plain = e.type === "spiky" || e.minion;
+      if (!plain) eng.gems += 1;
+      say(eng, e.x + e.w / 2, e.y - 10, tr(plain ? "¡Guau!" : "¡Guau! +1 huesito"), "#ffd1e0");
       burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#ffc2d6", 12, 170);
       sfx.stomp();
       b.prey = null;
@@ -960,8 +1000,9 @@ function updateBoss(eng: Engine, b: Boss, dt: number, sfx: Sounds) {
   };
   const choose = () => {
     const list = BOSS_ATTACKS[b.kind];
-    b.next = list[b.turn % list.length]!;
-    b.turn += 1; b.count = 0;
+    if (b.kind === "reygato" && b.hp <= b.maxHp / 2 && b.power-- <= 0 && eng.data.enemies.filter((e) => e.minion && e.alive).length < 2) { b.next = "cats"; b.power = 2; }
+    else { b.next = list[b.turn % list.length]!; b.turn += 1; }
+    b.count = 0;
     setBoss(b, "tell");
     turnToKira();
   };
@@ -971,7 +1012,7 @@ function updateBoss(eng: Engine, b: Boss, dt: number, sfx: Sounds) {
       if (b.t > 1.3) choose();
       break;
     case "tell": {
-      if (flies && b.next !== "swoop") b.y += (floor - 110 + Math.sin(eng.time * 3) * 8 - b.y) * Math.min(1, dt * 3);
+      if (flies && b.next !== "swoop" && b.next !== "potion") b.y += (floor - 110 + Math.sin(eng.time * 3) * 8 - b.y) * Math.min(1, dt * 3);
       else if (!flies) fall();
       if (b.t < 0.75 / rage) break;
       turnToKira();
@@ -979,7 +1020,7 @@ function updateBoss(eng: Engine, b: Boss, dt: number, sfx: Sounds) {
       else if (b.next === "hops") setBoss(b, "hop");
       else if (b.next === "volley") setBoss(b, "volley");
       else if (b.next === "swoop") setBoss(b, "hover");
-      else { setBoss(b, "rain"); sfx.roar(); }
+      else { setBoss(b, b.next); sfx.roar(); }
       break;
     }
     case "charge":
@@ -1051,6 +1092,79 @@ function updateBoss(eng: Engine, b: Boss, dt: number, sfx: Sounds) {
       }
       break;
     }
+    /* ----- poderes propios ----- */
+    case "armor": {
+      // Guardián: se cubre de roca. Cada pisotón la agrieta, y al final revienta.
+      fall();
+      const step = ARMOR_STEP / rage;
+      if (b.count === 0 && b.t < dt * 1.5) say(eng, cx, b.y - 30, tr("¡Coraza de roca!"), "#ffd9a0");
+      if (b.t > step * (b.count + 1)) {
+        b.count += 1; b.squash = 1; eng.shake = 7;
+        sfx.crack();
+        burst(eng, cx, b.y + 30, "#ffb14a", 10, 180);
+        if (b.count < 4) for (const s of [-1, 1]) bossShot(eng, b, { kind: "wave", x: cx + s * 50, y: a.groundY - 9, vx: s * 205 * rage, r: 10 });
+        else {
+          for (const vx of [-250, -120, 120, 250]) bossShot(eng, b, { kind: "rock", x: cx, y: b.y + 10, vx, vy: -430, g: 950, r: 12 });
+          burst(eng, cx, b.y + 30, "#a8a294", 26, 260);
+          sfx.thud();
+          tired(eng, b);
+        }
+      }
+      break;
+    }
+    case "ink":
+      // Pulpo: suelta una nube de tinta que tapa parte de la pantalla, y dispara a través de ella.
+      fall();
+      if (b.count === 0 && b.t > 0.45) {
+        b.count = 1; b.squash = 1;
+        eng.inkT = INK_TIME;
+        sfx.ink();
+        say(eng, cx, b.y - 24, tr("¡Tinta!"), "#b9c4ff");
+        burst(eng, cx, b.y + 20, "#1c1a48", 26, 320);
+      }
+      if (b.t > 1.1) { setBoss(b, "volley"); b.count = 0; }
+      break;
+    case "time":
+      // Don Tictac: una vez frena el tiempo y la siguiente lo acelera.
+      fall();
+      if (b.count === 0 && b.t > 0.6) {
+        b.count = 1; b.power += 1;
+        eng.warp = b.power % 2 ? 0.62 : 1.28; eng.warpT = 5.5;
+        sfx.clock(eng.warp < 1);
+        say(eng, cx, b.y - 30, tr(eng.warp < 1 ? "¡Tiempo lento!" : "¡Tiempo rápido!"), eng.warp < 1 ? "#bfe4ff" : "#ffd08a");
+        ring(eng, cx, b.y + 30, "#ffd877", 40);
+      }
+      if (b.t > 1) choose();
+      break;
+    case "potion":
+      // Bruja: pasa por encima y deja caer tres pociones que hacen charcos.
+      b.y += (floor - 118 + Math.sin(eng.time * 4) * 10 - b.y) * Math.min(1, dt * 4);
+      b.x += Math.max(-250, Math.min(250, (pcx - cx) * 2.6)) * rage * dt;
+      b.x = Math.max(minX, Math.min(maxX, b.x));
+      turnToKira();
+      if (b.count < 3 && b.t > 0.75 + b.count * 0.62) {
+        if (b.count === 0) say(eng, cx, b.y - 20, tr("¡No pises los charcos!"), "#ffc48a");
+        b.count += 1; sfx.shot();
+        bossShot(eng, b, { kind: "potion", y: b.y + b.h - 6, vx: b.face * 30, vy: 20, g: 620 });
+      }
+      if (b.t > 2.9) { setBoss(b, "dive"); b.vy = -140; sfx.roar(); }
+      break;
+    case "cats":
+      // Rey Gato: con media vida o menos llama a dos gatitos, siempre lejos de la perrita.
+      fall();
+      if (b.count === 0 && b.t > 0.5) {
+        b.count = 1;
+        sfx.meow();
+        say(eng, cx, b.y - 24, tr("¡A mí, gatitos!"), "#d9c8ff");
+        const left = pcx - a.x1 > 190, right = a.x2 - pcx > 190;
+        const spots = left && right ? [a.x1 + 12, a.x2 - 44] : left ? [a.x1 + 12, a.x1 + 92] : [a.x2 - 44, a.x2 - 124];
+        for (const x of spots) {
+          eng.data.enemies.push({ type: "walker", x, y: a.groundY - 24, w: 30, h: 24, vx: x < cx ? 105 : -105, vy: 0, minX: a.x1 + 4, maxX: a.x2 - 34, baseY: 0, alive: true, t: 0, squash: 1, cool: 1, minion: true });
+          burst(eng, x + 15, a.groundY - 12, "#c9b8ff", 12, 150);
+        }
+      }
+      if (b.t > 1.3) choose();
+      break;
     case "tired":
       fall();
       if (b.t > 2.7) { if (flies) b.vy = 0; choose(); }
