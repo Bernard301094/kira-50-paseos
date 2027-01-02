@@ -141,8 +141,8 @@ Copia un `.webp` en `src/assets/fondos/` (`fondo-01`, `fondo-02`…) o en
 `src/assets/personajes/` y vuelve a compilar. `src/art/backdrop.ts` decide qué
 fondo usa cada lugar y `src/art/actors.ts` qué personaje sale en cada uno.
 
-Los jefes del 6 al 10 usan de momento otras ilustraciones teñidas. Para ponerles
-su arte propio, recorta su lámina con estos nombres y vuelve a compilar:
+Para recortar una lámina con varios personajes sobre fondo verde o magenta, da sus
+nombres de izquierda a derecha y de arriba abajo:
 
 ```bash
 python3 tools/recortar.py lamina.png jefe-guardian jefe-pulpo jefe-reloj jefe-bruja jefe-reygato

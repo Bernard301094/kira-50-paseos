@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 
+ALTO = 430
 OUT = Path(__file__).resolve().parent.parent / "src/assets/personajes"
 
 
@@ -53,6 +54,8 @@ def main(path: str, names: list[str]) -> None:
         rgba = np.dstack([rgb[sl], a * 255]).astype("uint8")
         pic = Image.fromarray(rgba)
         pic = pic.crop(pic.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
+        if pic.height > ALTO:  # más grande no se nota y pesa más
+            pic = pic.resize((round(pic.width * ALTO / pic.height), ALTO), Image.LANCZOS)
         pic.save(OUT / f"{name}.webp", quality=88, method=6)
         print(name, pic.size)
 

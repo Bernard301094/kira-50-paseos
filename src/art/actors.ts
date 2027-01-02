@@ -4,7 +4,7 @@ import { type Boss, type Buddy, CAGE_HIGH, cageX, type Engine, FAVORITE, type He
 import type { Enemy, EnemyType, Pickup } from "../level";
 import type { BossKind, CritterKind, Theme } from "../themes";
 import { imageNow } from "./images";
-import { al, dark, el, type G, glow, grain, light, li, pa, paw, po, put, rg, rr, shadow, sprite, type Sprite, star, vg } from "./paint";
+import { al, dark, el, type G, glow, light, li, pa, paw, po, put, rg, rr, shadow, sprite, type Sprite, star, vg } from "./paint";
 import { codeItem } from "./props";
 
 /** Recorte a la altura pedida, apoyado en el centro de la base. */
@@ -69,14 +69,15 @@ export function drawEnemy(g: G, e: Enemy, t: number, th: Theme) {
 
 /* ---------- jefes ---------- */
 const BOSS_TALL: Record<BossKind, number> = {
-  cortacesped: 104, gatojefe: 122, murcielago: 112, galletero: 128, pinata: 126, guardian: 124, pulpo: 122, reloj: 126, bruja: 124, reygato: 134,
+  cortacesped: 104, gatojefe: 122, murcielago: 112, galletero: 128, pinata: 126, guardian: 124, pulpo: 122, reloj: 126, bruja: 118, reygato: 146,
 };
 export function drawBoss(g: G, b: Boss, t: number, groundY: number) {
   const cx = b.x + b.w / 2;
   const by = b.y + b.h;
   const away = b.state === "gone";
   if (away && b.t > 1.6) return;
-  const s = cut(`jefe-${b.kind}`, BOSS_TALL[b.kind]) ?? bossFallback(b.kind, BOSS_TALL[b.kind]);
+  const s = cut(`jefe-${b.kind}`, BOSS_TALL[b.kind]);
+  if (!s) return;
   const air = groundY - by;
   shadow(g, cx, groundY + 2, 62 * Math.max(0.4, 1 - air / 320), 0.5 * Math.max(0.4, 1 - air / 320));
   const q = b.squash * 0.2;
@@ -97,36 +98,6 @@ export function drawBoss(g: G, b: Boss, t: number, groundY: number) {
   g.globalAlpha = 1;
   if (b.state === "tired") for (let i = 0; i < 5; i++) { const a = t * 3.4 + (i * 6.28) / 5; star(g, cx + Math.cos(a) * 42, by - s.h * 0.92 + Math.sin(a) * 10, 7 + Math.sin(a) * 1.6, i % 2 ? "#ffe066" : "#fff6c8", t * 4); }
   if (b.state === "tell") { const k = 1 + Math.sin(t * 18) * 0.14; g.save(); g.translate(cx, by - s.h - 12); g.scale(k, k); rr(g, -4, -24, 8, 16, 4, "#ffdf4a"); el(g, 0, -2, 4.4, 4.4, "#ffdf4a"); g.restore(); }
-}
-/** Jefes sin lámina propia: otra ilustración teñida y con un adorno. */
-const DISGUISE: Partial<Record<BossKind, [string, string, number, "corona" | "sombrero" | "llave" | ""]>> = {
-  guardian: ["kira-quieta", "#8f9a80", 0.94, ""],
-  pulpo: ["pulpito", "#a02850", 0.8, "corona"],
-  reloj: ["robopincho", "#d89a30", 0.8, "llave"],
-  bruja: ["buho", "#7a4fb0", 0.62, "sombrero"],
-  reygato: ["jefe-gatojefe", "#6a48d8", 0.72, "corona"],
-};
-function bossFallback(k: BossKind, h: number): Sprite {
-  const d = DISGUISE[k];
-  const img = d && imageNow(d[0]);
-  if (!d || !img) return sprite("nadie", 4, 4, 2, 2, () => {}, { raw: true });
-  const w = (img.naturalWidth / img.naturalHeight) * h;
-  return sprite(`disfraz${k}`, w + 30, h + 50, w / 2 + 15, h + 46, (g) => {
-    g.imageSmoothingQuality = "high";
-    g.drawImage(img, -w / 2, -h, w, h);
-    g.globalCompositeOperation = "source-atop";
-    if (k === "guardian") { g.globalAlpha = 0.46; g.fillStyle = vg(g, -h, 0, "#b4b8a4", "#7c8474", "#4a5248"); g.fillRect(-w / 2, -h, w, h); g.globalAlpha = 1; g.fillStyle = g.createPattern(grain(), "repeat")!; g.fillRect(-w / 2, -h, w, h); for (let i = 0; i < 9; i++) el(g, -w * 0.4 + i * w * 0.1, -h * 0.66 + Math.sin(i * 2.3) * 9, 9, 4, "rgba(112,150,70,.75)"); g.globalAlpha = 1; }
-    for (const [mode, a] of [["color", d[2]], ["soft-light", 0.45]] as const) { g.globalCompositeOperation = mode; g.globalAlpha = a; g.fillStyle = d[1]; g.beginPath(); g.rect(-w / 2 - 15, -h - 46, w + 30, h + 50); g.fill(); }
-    // los modos de color pintan también fuera: se recorta con la propia silueta
-    g.globalCompositeOperation = "destination-in"; g.globalAlpha = 1; g.drawImage(img, -w / 2, -h, w, h);
-    g.globalCompositeOperation = "source-over";
-    const [x, y, r] = ({ pulpo: [-w * 0.13, -h + 3, -0.16], reygato: [w * 0.13, -h + 20, 0.1], bruja: [w * 0.33, -h * 0.66, 0.22], reloj: [0, -h * 0.9, 0], guardian: [w * 0.2, -h * 0.84, 0] } as Record<string, [number, number, number]>)[k]!;
-    g.translate(x, y); g.rotate(r);
-    if (k === "guardian") for (const ex of [-7, 9]) { el(g, ex, 0, 6, 5, "rgba(255,220,90,.55)"); el(g, ex, 0, 3, 2.6, "#fff6b0"); }
-    if (d[3] === "corona") { pa(g, "M-24 2 L-28 -24 L-13 -11 L0 -32 L13 -11 L28 -24 L24 2 Z", vg(g, -32, 2, "#fff3a8", "#ffc938", "#c27c14"), "#5a2c10", 2.4); for (const [cx, cy] of [[-28, -24], [0, -32], [28, -24]] as const) el(g, cx, cy, 3.6, 3.6, "#f0506a"); rr(g, -24, -4, 48, 7, 2, "#e8a024"); }
-    else if (d[3] === "sombrero") { pa(g, "M-22 0 C-12 -20 -12 -34 4 -46 C2 -34 14 -20 20 0 Z", vg(g, -46, 0, "#5a3f8a", "#2a1a48"), "#140a28", 2); el(g, 0, 0, 34, 7, "#33205a"); rr(g, -19, -9, 37, 6, 2, "#8ae04a"); }
-    else if (d[3] === "llave") { el(g, -12, -14, 11, 11, "#ffd060"); el(g, 12, -14, 11, 11, "#ffd060"); el(g, -12, -14, 5, 5, "#7a4a14"); el(g, 12, -14, 5, 5, "#7a4a14"); rr(g, -3, -12, 6, 18, 2, "#e0a030"); }
-  }, { outline: 1.6, rim: 0.5, shade: 0.7 });
 }
 
 /* ---------- proyectiles ---------- */
@@ -423,6 +394,6 @@ export function castFor(th: Theme, boss: BossKind | null, people: boolean): stri
   list.push("obj-caja", "obj-bebedero", "obj-caseta", "obj-pelota", "nina-sentada");
   for (const p of ["quieta", "corre1", "corre2", "corre3", "salta", "cae", "golpe"]) list.push(`kira-${p}`, `nina-${p}`);
   if (people) for (const p of ["el-saluda", "el-abraza", "el-sentado", "el-carga", "ella-saluda", "ella-abraza", "ella-sentada", "ella-carga"]) list.push(p);
-  if (boss) list.push(`jefe-${boss}`, DISGUISE[boss]?.[0] ?? "gato");
+  if (boss) list.push(`jefe-${boss}`);
   return [...new Set(list)];
 }

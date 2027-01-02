@@ -1024,7 +1024,7 @@ function updateBoss(eng: Engine, b: Boss, dt: number, sfx: Sounds) {
       break;
     }
     case "hover": {
-      b.y += (floor - 150 + Math.sin(eng.time * 4) * 10 - b.y) * Math.min(1, dt * 4);
+      b.y += (floor - 118 + Math.sin(eng.time * 4) * 10 - b.y) * Math.min(1, dt * 4);
       b.x += Math.max(-210, Math.min(210, (pcx - cx) * 2.2)) * rage * dt;
       b.x = Math.max(minX, Math.min(maxX, b.x));
       turnToKira();
@@ -1113,7 +1113,8 @@ function updateVisuals(eng: Engine, dt: number, viewW: number, viewH: number) {
   /* cámara */
   const base = viewW * eng.zoom;
   const fight = eng.fighting && eng.boss?.state !== "gone" && data.arena;
-  const want = fight ? Math.min(1, base / (17 * TILE)) : 1;
+  // en las peleas la vista se aleja un poco: así se ve entero al jefe cuando vuela
+  const want = fight ? Math.min(1, base / (17 * TILE), Math.max(0.86, (viewH * eng.zoom) / 400)) : 1;
   eng.zoom += (want - eng.zoom) * Math.min(1, dt * 2.5);
   const area = data.areas[eng.area]!;
   let x1 = area.x1;
@@ -1123,7 +1124,7 @@ function updateVisuals(eng: Engine, dt: number, viewW: number, viewH: number) {
   let tx = cx - viewW * 0.42 + look;
   tx = x2 - x1 < viewW ? (x1 + x2 - viewW) / 2 : Math.max(x1, Math.min(x2 - viewW, tx));
   const maxCamY = WORLD_H * TILE + 30 - viewH;
-  const ty = maxCamY < -60 ? maxCamY + (-60 - maxCamY) * 0.42 : Math.max(-60, Math.min(maxCamY, eng.py - viewH * 0.56));
+  const ty = maxCamY < -60 ? maxCamY + (-60 - maxCamY) * 0.42 : Math.max(-60, Math.min(maxCamY, eng.py - viewH * (fight ? 0.64 : 0.56)));
   if (eng.camX === -1) { eng.camX = tx; eng.camY = ty; }
   eng.camX += (tx - eng.camX) * (1 - Math.exp(-dt * 7));
   eng.camY += (ty - eng.camY) * (1 - Math.exp(-dt * 4.5));
