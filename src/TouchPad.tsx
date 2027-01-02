@@ -1,6 +1,7 @@
 // Controles táctiles. Toda la pantalla escucha: la mitad izquierda mueve y la
 // derecha salta, así que no hace falta acertar en el dibujo del botón.
 import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
+import { tr } from "./i18n";
 import type { Controls } from "./phone";
 
 const SCALE = [0.85, 1, 1.22];
@@ -90,7 +91,7 @@ export const TouchPad = memo(function TouchPad({ controls, auto, action, active,
   const side = PAD * k;
   const jumpSize = 108 * k;
   return (
-    <div ref={box} role="group" aria-label="Controles táctiles" className="absolute inset-0" style={{ touchAction: "none" }}
+    <div ref={box} role="group" aria-label={tr("Controles táctiles")} className="absolute inset-0" style={{ touchAction: "none" }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()}>
       {seen && active && (
         <div className="mandos pointer-events-none absolute inset-0 flex items-end justify-between">
@@ -103,7 +104,7 @@ export const TouchPad = memo(function TouchPad({ controls, auto, action, active,
         </div>
       )}
       {lever && !auto && active && seen && !stick && (
-        <p className="pointer-events-none absolute bottom-6 left-0 w-1/2 text-center text-base font-extrabold text-white/90 [text-shadow:0_1px_4px_var(--tinta)]">Apoya el pulgar y desliza</p>
+        <p className="pointer-events-none absolute bottom-6 left-0 w-1/2 text-center text-base font-extrabold text-white/90 [text-shadow:0_1px_4px_var(--tinta)]">{tr("Apoya el pulgar y desliza")}</p>
       )}
       {stick && (
         <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[var(--tinta)]/60 bg-white/35" style={{ left: stick.x, top: stick.y, width: 132 * k, height: 76 * k }}>

@@ -4,6 +4,7 @@ import {
   type Burrow, BLOCK_PRIZE, BOSS_PRIZE, type Enemy, generateLevel, type Hazard, type LevelData, type Pickup,
   type Platform, type PowerKind, type Solid, TILE, WORLD_H, ZONE_PRIZE, type ZoneKind, zoneSpeed,
 } from "./level";
+import { tr, type Txt } from "./i18n";
 import type { BossKind } from "./themes";
 
 export type ParticleKind = "dot" | "spark" | "star" | "ring" | "confetti" | "dust" | "feather" | "heart" | "bubble" | "leaf";
@@ -257,7 +258,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       const nina = eng.hero === "nina";
       eng.hearts = 5;
       if (nina) eng.wingsT = 20; else eng.speedT = 20;
-      say(eng, eng.px + PW / 2, eng.py - 60, nina ? "¡Corazones llenos y alas!" : "¡Corazones llenos y turbo!", "#ffd1e0");
+      say(eng, eng.px + PW / 2, eng.py - 60, tr(nina ? "¡Corazones llenos y alas!" : "¡Corazones llenos y turbo!"), "#ffd1e0");
       burst(eng, eng.px + PW / 2, eng.py, "#ff8fab", 18, 190);
       sfx.power();
     }
@@ -281,14 +282,14 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       eng.respawnX = zone.entryX - PW / 2;
       eng.respawnY = zone.entryY - PH;
       if (mode !== "dash") eng.vy = Math.min(eng.vy, -320);
-      say(eng, cx0 + 60, eng.py - 34, mode === "flappy" ? "¡A volar! Toca para aletear" : mode === "jet" ? "¡Cohete! Mantén para subir" : "¡Carrera! Solo salta", "#fff3b0");
+      say(eng, cx0 + 60, eng.py - 34, tr(mode === "flappy" ? "¡A volar! Toca para aletear" : mode === "jet" ? "¡Cohete! Mantén para subir" : "¡Carrera! Solo salta"), "#fff3b0");
       sfx.checkpoint();
     } else {
       const done = data.zones.findIndex((z) => cx0 >= z.x2 && cx0 < z.x2 + TILE * 3);
       if (done >= 0 && !eng.zonesDone.includes(done)) {
         eng.zonesDone.push(done);
         eng.gems += ZONE_PRIZE;
-        say(eng, cx0, eng.py - 30, `¡Zona superada! +${ZONE_PRIZE} huesitos`, "#fff3d6");
+        say(eng, cx0, eng.py - 30, tr("¡Zona superada! +{n} huesitos", { n: ZONE_PRIZE }), "#fff3d6");
         sfx.power();
         burst(eng, cx0, eng.py, "#fff3d6", 16, 180);
       }
@@ -299,7 +300,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     if (cx0 < f.x || eng.respawnX >= f.x - PW / 2) continue;
     eng.respawnX = f.x - PW / 2;
     eng.respawnY = f.y - (mode === "dash" ? PH : PH / 2);
-    say(eng, cx0 + 50, eng.py - 30, "¡Banderita! Sigues desde aquí");
+    say(eng, cx0 + 50, eng.py - 30, tr("¡Banderita! Sigues desde aquí"));
     sfx.checkpoint();
   }
   const env = mode === "normal" ? theme.env : "aire";
@@ -405,7 +406,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       eng.fighting = true;
       boss.state = "intro"; boss.t = 0;
       sfx.roar();
-      if (data.level === RESCUE_LEVEL && !eng.friend) say(eng, cageX(data), arena.groundY - CAGE_HIGH + 24, "¡Nina está encerrada!", "#ffd1e0");
+      if (data.level === RESCUE_LEVEL && !eng.friend) say(eng, cageX(data), arena.groundY - CAGE_HIGH + 24, tr("¡Nina está encerrada!"), "#ffd1e0");
     }
     if (eng.fighting) minX = arena.x1;
     maxX = arena.x2 - PW;
@@ -524,7 +525,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       eng.gems += 1;
       sfx.stomp();
       burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#ffd166", 12, 170);
-      say(eng, e.x + e.w / 2, e.y - 8, "+1 huesito", "#fff3d6");
+      say(eng, e.x + e.w / 2, e.y - 8, tr("+1 huesito"), "#fff3d6");
     } else if (hurt(eng, sfx, ev, rolling, e.x + e.w / 2)) return true;
   }
 
@@ -539,7 +540,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
         eng.jumpsUsed = 1;
         boss.squash = 1;
         if (boss.state === "tired") hitBoss(eng, boss, sfx);
-        else { sfx.bump(); if (boss.state !== "hit") say(eng, boss.x + boss.w / 2, boss.y - 14, "¡Espera a que se maree!", "#ffffff"); }
+        else { sfx.bump(); if (boss.state !== "hit") say(eng, boss.x + boss.w / 2, boss.y - 14, tr("¡Espera a que se maree!"), "#ffffff"); }
       } else if (boss.state !== "tired" && boss.state !== "hit") {
         if (hurt(eng, sfx, ev, false, boss.x + boss.w / 2)) return true;
       }
@@ -593,7 +594,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     eng.respawnX = c.x - PW / 2;
     eng.respawnY = c.y - PH;
     sfx.checkpoint();
-    say(eng, c.x, c.y - 74, "¡Bebedero! Punto de control");
+    say(eng, c.x, c.y - 74, tr("¡Bebedero! Punto de control"));
     burst(eng, c.x, c.y - 52, "#37e0c8", 14, 150);
   }
 
@@ -607,7 +608,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     eng.camX = -1; // la cámara salta sin deslizarse
     regroup(eng);
     sfx.burrow();
-    if (hole.area === 1) say(eng, hole.toX + 40, hole.toY - 70, "¡Madriguera secreta!", "#ffe066");
+    if (hole.area === 1) say(eng, hole.toX + 40, hole.toY - 70, tr("¡Madriguera secreta!"), "#ffe066");
     return false; // Kira ya está en otro sitio: lo calculado en este paso no vale
   }
 
@@ -618,7 +619,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     sfx.hurt();
     respawn(eng);
     if (eng.hearts <= 0) { eng.hearts = 0; ev.onGameOver(); return true; }
-    say(eng, eng.respawnX + PW / 2, eng.respawnY - 30, "¡Cuidado!");
+    say(eng, eng.respawnX + PW / 2, eng.respawnY - 30, tr("¡Cuidado!"));
   }
 
   /* ----- meta ----- */
@@ -672,11 +673,11 @@ function hurt(eng: Engine, sfx: Sounds, ev: Events, up: boolean, fromX: number):
   sfx.hurt();
   if (eng.shieldT > 0) {
     eng.shieldT = 0;
-    say(eng, eng.px + PW / 2, eng.py - 16, "¡El escudo te salvó!", "#c7f9cc");
+    say(eng, eng.px + PW / 2, eng.py - 16, tr("¡El escudo te salvó!"), "#c7f9cc");
     burst(eng, eng.px + PW / 2, eng.py + PH / 2, "#c7f9cc", 14, 170);
   } else if (eng.wingsT > 0) {
     eng.wingsT = 0;
-    say(eng, eng.px + PW / 2, eng.py - 16, "¡Perdiste las alas!", "#bfefff");
+    say(eng, eng.px + PW / 2, eng.py - 16, tr("¡Perdiste las alas!"), "#bfefff");
   } else {
     eng.hearts -= 1;
     if (eng.hearts <= 0) { eng.hearts = 0; eng.deaths += 1; ev.onGameOver(); return true; }
@@ -684,7 +685,7 @@ function hurt(eng: Engine, sfx: Sounds, ev: Events, up: boolean, fromX: number):
   eng.invuln = 1.6;
   if (eng.mode !== "normal") {
     respawn(eng);
-    say(eng, eng.respawnX + PW / 2, eng.respawnY - 34, "¡Otra vez desde aquí!");
+    say(eng, eng.respawnX + PW / 2, eng.respawnY - 34, tr("¡Otra vez desde aquí!"));
     return false;
   }
   eng.vx = (Math.sign(eng.px + PW / 2 - fromX) || 1) * 230;
@@ -699,16 +700,16 @@ function bumpBlock(eng: Engine, b: Solid, sfx: Sounds) {
   sfx.bump();
   const x = b.x + TILE / 2;
   const y = b.y - 12;
-  if (b.friend) { b.friend = false; callFriend(eng, sfx, FRIEND_TIME); say(eng, x, y - 40, `¡${HERO_NAME[otherHero(eng.hero)]} viene a ayudar!`, "#ffd1e0"); }
+  if (b.friend) { b.friend = false; callFriend(eng, sfx, FRIEND_TIME); say(eng, x, y - 40, tr("¡{name} viene a ayudar!", { name: HERO_NAME[otherHero(eng.hero)] }), "#ffd1e0"); }
   if (b.content === "gems") {
     eng.gems += BLOCK_PRIZE;
-    say(eng, x, y - 14, `+${BLOCK_PRIZE} huesitos`, "#fff3d6"); burst(eng, x, y, "#fff3d6", 14, 170); sfx.gem(6);
+    say(eng, x, y - 14, tr("+{n} huesitos", { n: BLOCK_PRIZE }), "#fff3d6"); burst(eng, x, y, "#fff3d6", 14, 170); sfx.gem(6);
   } else if (b.content === "heart") addHeart(eng, x, y, sfx);
   else applyPower(eng, b.content ?? "wings", x, y, sfx);
 }
 function addHeart(eng: Engine, x: number, y: number, sfx: Sounds) {
   eng.hearts = Math.min(5, eng.hearts + 1);
-  say(eng, x, y - 16, "+1 corazón", "#ffb3c6"); burst(eng, x, y, "#ff8fab", 14, 170); sfx.power();
+  say(eng, x, y - 16, tr("+1 corazón"), "#ffb3c6"); burst(eng, x, y, "#ff8fab", 14, 170); sfx.power();
 }
 function collect(eng: Engine, p: Pickup, sfx: Sounds) {
   if (p.kind === "gem") {
@@ -716,21 +717,21 @@ function collect(eng: Engine, p: Pickup, sfx: Sounds) {
     sfx.gem(eng.gemCombo); burst(eng, p.x, p.y, "#fff3d6", 5, 105); ring(eng, p.x, p.y, "#ffd166", 7);
   } else if (p.kind === "star") {
     eng.starsGot += 1;
-    sfx.star(); say(eng, p.x, p.y - 26, `Estrella ${eng.starsGot} de 3`, "#ffd34d"); burst(eng, p.x, p.y, "#ffb627", 20, 200);
+    sfx.star(); say(eng, p.x, p.y - 26, tr("Estrella {n} de 3", { n: eng.starsGot }), "#ffd34d"); burst(eng, p.x, p.y, "#ffb627", 20, 200);
   } else if (p.kind === "golden") {
     eng.golden = true;
-    sfx.golden(); say(eng, p.x, p.y - 30, "¡Hueso de oro!", "#ffe066"); confetti(eng, p.x, p.y, 50);
+    sfx.golden(); say(eng, p.x, p.y - 30, tr("¡Hueso de oro!"), "#ffe066"); confetti(eng, p.x, p.y, 50);
   } else if (p.kind === "heart") addHeart(eng, p.x, p.y, sfx);
   else applyPower(eng, p.kind, p.x, p.y, sfx);
 }
-export const POWER_TEXT: Record<PowerKind, [string, string]> = {
+export const POWER_TEXT: Record<PowerKind, [Txt, string]> = {
   wings: ["¡Alas! Doble salto y planeo", "#bfefff"], shield: ["¡Escudo! Aguanta un golpe", "#c7f9cc"],
   magnet: ["¡Imán de huesitos!", "#ffd6d6"], speed: ["¡Turbo! A correr", "#ffe8a3"],
 };
 function applyPower(eng: Engine, k: PowerKind, x: number, y: number, sfx: Sounds) {
   sfx.power();
   const [text, color] = POWER_TEXT[k];
-  ring(eng, x, y, color, 15); say(eng, x, y - 22, text, color); burst(eng, x, y, color, 16, 180);
+  ring(eng, x, y, color, 15); say(eng, x, y - 22, tr(text), color); burst(eng, x, y, color, 16, 180);
   if (k === "wings") eng.wingsT = 18; else if (k === "shield") eng.shieldT = 14;
   else if (k === "magnet") eng.magnetT = 16; else eng.speedT = 11;
 }
@@ -840,7 +841,7 @@ function updateEnemy(e: Enemy, eng: Engine, dt: number, sfx: Sounds) {
 function setBoss(b: Boss, state: BossState) { b.state = state; b.t = 0; }
 function tired(eng: Engine, b: Boss) {
   setBoss(b, "tired"); b.vx = 0;
-  say(eng, b.x + b.w / 2, b.y - 22, "¡Ahora! Salta encima", "#fff3b0");
+  say(eng, b.x + b.w / 2, b.y - 22, tr("¡Ahora! Salta encima"), "#fff3b0");
 }
 function bossShot(eng: Engine, b: Boss, o: Partial<Shot>) {
   eng.shots.push({ kind: "toss", x: b.x + b.w / 2, y: b.y + 18, vx: 0, vy: 0, g: 0, r: 11, life: 0, rot: 0, warn: 0, boss: true, ...o });
@@ -852,12 +853,12 @@ function hitBoss(eng: Engine, b: Boss, sfx: Sounds) {
   const x = b.x + b.w / 2;
   burst(eng, x, b.y + 16, "#ffd166", 24, 260);
   ring(eng, x, b.y + 20, "#ffffff", 26);
-  if (b.hp > 0) { setBoss(b, "hit"); say(eng, x, b.y - 18, b.hp === 1 ? "¡Solo queda uno!" : "¡Buen golpe!", "#ffe066"); return; }
+  if (b.hp > 0) { setBoss(b, "hit"); say(eng, x, b.y - 18, tr(b.hp === 1 ? "¡Solo queda uno!" : "¡Buen golpe!"), "#ffe066"); return; }
   setBoss(b, "gone");
   eng.shots = [];
   eng.gems += BOSS_PRIZE;
   eng.slow = 0.7;
-  say(eng, x, b.y - 24, `¡Jefe vencido! +${BOSS_PRIZE} huesitos`, "#ffe066");
+  say(eng, x, b.y - 24, tr("¡Jefe vencido! +{n} huesitos", { n: BOSS_PRIZE }), "#ffe066");
   confetti(eng, x, b.y + 20, 110);
   sfx.star();
   if (eng.data.level === RESCUE_LEVEL && !eng.friend) {
@@ -865,7 +866,7 @@ function hitBoss(eng: Engine, b: Boss, sfx: Sounds) {
     const cage = cageX(eng.data);
     callFriend(eng, sfx, 40);
     Object.assign(eng.buddy!, { x: cage - PW / 2, y: eng.data.arena!.groundY - CAGE_HIGH - PH, away: true });
-    say(eng, cage, eng.data.arena!.groundY - 120, "¡Nina está libre!", "#ffd1e0");
+    say(eng, cage, eng.data.arena!.groundY - 120, tr("¡Nina está libre!"), "#ffd1e0");
     confetti(eng, cage, eng.data.arena!.groundY - 130, 60);
   }
 }
@@ -887,7 +888,7 @@ function updateBuddy(eng: Engine, dt: number, sfx: Sounds) {
   if (eng.friendT <= 0) {
     eng.buddy = null; eng.friendT = 0;
     for (let i = 0; i < 9; i++) dust(eng, b.x + PW / 2, b.y + PH / 2, (Math.random() - 0.5) * 160);
-    say(eng, b.x + PW / 2, b.y - 16, "¡Te espero en la caseta!", "#ffd1e0");
+    say(eng, b.x + PW / 2, b.y - 16, tr("¡Te espero en la caseta!"), "#ffd1e0");
     return;
   }
   // repite el camino de la protagonista con un tercio de segundo de retraso
@@ -915,7 +916,7 @@ function updateBuddy(eng: Engine, dt: number, sfx: Sounds) {
     if (fly(e.x + e.w / 2 - PW / 2, e.y + e.h - PH, 640) < 16) {
       e.alive = false;
       if (e.type !== "spiky") eng.gems += 1;
-      say(eng, e.x + e.w / 2, e.y - 10, e.type === "spiky" ? "¡Guau!" : "¡Guau! +1 huesito", "#ffd1e0");
+      say(eng, e.x + e.w / 2, e.y - 10, tr(e.type === "spiky" ? "¡Guau!" : "¡Guau! +1 huesito"), "#ffd1e0");
       burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#ffc2d6", 12, 170);
       sfx.stomp();
       b.prey = null;

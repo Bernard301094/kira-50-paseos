@@ -5,6 +5,11 @@ blanca. Recorre **100 niveles en 10 capítulos**: su patio, el barrio, la playa
 de Ceará, París, el fondo del mar, la época de los dinosaurios, un bosque
 encantado y la luna. Cada capítulo termina con un **jefe**.
 
+## Idiomas
+
+Español y portugués de Brasil. Se elige la primera vez que se abre el juego y se
+puede cambiar en la portada.
+
 ## Cómo jugar
 
 - **En el celular:** el pulgar izquierdo mueve y el derecho salta, en cualquier
@@ -22,8 +27,9 @@ encantado y la luna. Cada capítulo termina con un **jefe**.
   se asoma por algunas cajas: golpéalas y corre contigo 15 segundos, recoge
   huesitos y espanta a los traviesos. Al completar el nivel 20 puedes jugar con
   ella: salta más alto y atrae los huesitos cercanos; Kira corre más rápido.
-- **Sus humanos:** hacen un picnic en los niveles 5, 15, 25… Un abrazo de su
-  preferido (él para Kira, ella para Nina) llena los corazones y da turbo o alas.
+- **Bernard y Thays:** hacen un picnic en los niveles 5, 15, 25… Un abrazo de su
+  preferido (Bernard para Kira, Thays para Nina) llena los corazones y da turbo o
+  alas.
   También las esperan junto a la caseta al final de cada capítulo.
 - **Zonas especiales:** vuelo (toca para aletear), cohete (mantén para subir) y
   carrera (solo salta). Duran de 18 a 30 segundos, con dos banderitas que guardan
@@ -57,6 +63,8 @@ Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
 | Archivo | Qué hace |
 | --- | --- |
 | `src/themes.ts` | Los 100 temas y los 10 capítulos: nombres, colores y piezas. |
+| `src/i18n.ts` | Los dos idiomas: textos del juego y la función `tr`. |
+| `src/i18n-niveles.ts` | Nombres de niveles, capítulos y jefes en portugués. |
 | `src/level.ts` | Genera cada nivel uniendo piezas (hueco, noria, ventilador…). |
 | `src/engine.ts` | Física, traviesos y jefes. No dibuja nada. |
 | `src/art/` | Todo el dibujo: fondo, terreno, piezas, personajes y escena. |
@@ -71,9 +79,18 @@ Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
 bun install
 bun run build       # vuelve a crear index.html
 bun run typecheck   # comprobación de tipos
+bun run idiomas     # comprueba que no falte ningún nivel por traducir
 bun run secretos    # entra y sale de las 100 madrigueras
 bun run bot 1 100   # el bot juega del nivel 1 al 100 (tarda unos minutos)
 ```
+
+### Cambiar o añadir textos
+
+El juego está escrito en español y `tr("Jugar")` devuelve el texto en el idioma
+elegido. Para corregir una traducción, cambia el lado derecho en `src/i18n.ts`.
+Para un texto nuevo, escribe `tr("Mi texto")` y añade `"Mi texto": "Meu texto"` a
+la lista `PT`: si se te olvida, `bun run typecheck` lo marca como error. Los
+huecos como `{n}` se rellenan así: `tr("Estrella {n} de 3", { n: 2 })`.
 
 ### Cambiar o añadir ilustraciones
 

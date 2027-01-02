@@ -1,5 +1,6 @@
 // Progreso guardado en este navegador (localStorage).
 import { type Hero, PLAY_NINA_LEVEL, RESCUE_LEVEL } from "./engine";
+import type { Lang } from "./i18n";
 import { TOTAL_LEVELS } from "./themes";
 
 export interface Mark { stars: number; timeMs: number | null; golden: boolean }
@@ -57,3 +58,11 @@ export const ninaPlays = (p: Progress) => !!p[PLAY_NINA_LEVEL];
 const HERO_KEY = "kira-protagonista";
 export const loadHero = (p: Progress): Hero => (ninaPlays(p) && read(HERO_KEY) === "nina" ? "nina" : "kira");
 export const saveHero = (h: Hero) => write(HERO_KEY, h);
+
+/* ----- idioma ----- */
+const LANG_KEY = "kira-idioma";
+/** Idioma guardado, o null si todavía no eligió ninguno. */
+export const loadLang = (): Lang | null => { const l = read(LANG_KEY); return l === "es" || l === "pt" ? l : null; };
+export const saveLang = (l: Lang) => write(LANG_KEY, l);
+/** Sugerencia para la primera vez, según el idioma del celular. */
+export const guessLang = (): Lang => (navigator.language.toLowerCase().startsWith("pt") ? "pt" : "es");

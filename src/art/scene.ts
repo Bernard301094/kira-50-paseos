@@ -1,6 +1,7 @@
 // Compone el fotograma: fondo, luz, mundo, personajes, partículas y ambiente.
 import { type Engine, PH, PW } from "../engine";
 import { type Burrow, TILE, type Zone } from "../level";
+import { getLang, tr } from "../i18n";
 import type { Theme } from "../themes";
 import {
   castFor, drawBoss, drawBuddy, drawCage, drawCheckpoint, drawCrate, drawEnemy, drawFamily, drawGoal, drawHero, drawPeek, drawPickup, drawPicnic, drawShot, drawWaiting, inArms,
@@ -260,11 +261,11 @@ function drawBelt(g: G, b: { x: number; y: number; w: number; dir: number }, t: 
 function drawZone(g: G, z: Zone, th: Theme, t: number) {
   const y = 11 * TILE;
   const x = z.entryX - 14;
-  put(g, sprite(`sign${z.kind}${th.accent}`, 120, 120, 60, 112, (k) => {
+  put(g, sprite(`sign${z.kind}${th.accent}${getLang()}`, 120, 120, 60, 112, (k) => {
     rr(k, -4, -60, 8, 62, 2, hg(k, -4, 4, "#8a5a32", "#c08a54", "#7a4a28")); rr(k, -50, -104, 100, 50, 7, vg(k, -104, -54, "#d8a062", "#a86c36", "#85502a"));
     for (const d of [-90, -74]) li(k, [-46, d, 0, d + 1.5, 46, d], "rgba(70,36,12,.35)", 1); rr(k, -45, -99, 90, 40, 5, "rgba(255,246,222,.94)");
-    k.fillStyle = "#3b2416"; k.textAlign = "center"; k.font = "800 15px 'Grandstander Variable', sans-serif"; k.fillText(z.kind === "flappy" ? "¡A volar!" : z.kind === "jet" ? "¡Cohete!" : "¡Carrera!", 0, -81);
-    k.font = "700 10.5px 'Grandstander Variable', sans-serif"; k.fillStyle = "#8a4a2a"; k.fillText(z.kind === "flappy" ? "toca para aletear" : z.kind === "jet" ? "mantén para subir" : "solo salta", 0, -66);
+    k.fillStyle = "#3b2416"; k.textAlign = "center"; k.font = "800 15px 'Grandstander Variable', sans-serif"; k.fillText(tr(z.kind === "flappy" ? "¡A volar!" : z.kind === "jet" ? "¡Cohete!" : "¡Carrera!"), 0, -81);
+    k.font = "700 10.5px 'Grandstander Variable', sans-serif"; k.fillStyle = "#8a4a2a"; k.fillText(tr(z.kind === "flappy" ? "toca para aletear" : z.kind === "jet" ? "mantén para subir" : "solo salta"), 0, -66);
   }), x, y);
   const b = Math.sin(t * 5) * 4;
   po(g, [x + 58 + b, y - 90, x + 76 + b, y - 78, x + 58 + b, y - 66], "#fff3c0");

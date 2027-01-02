@@ -4,13 +4,14 @@ import { imageUrl } from "./art/images";
 import { backdropName } from "./art/backdrop";
 import { baseScale, Scene } from "./art/scene";
 import { createEngine, type Engine, FAVORITE, type Hero, HERO_NAME, type Mode, otherHero, PLAY_NINA_LEVEL, revive, updateEngine } from "./engine";
+import { getLang, type Lang, LANG_TAG, LANGS, setLang, tr, trName, type Txt } from "./i18n";
 import { buzz, type Controls, goFull, isTouch, keepAwake, loadControls, saveControls } from "./phone";
-import { clearProgress, loadHero, loadMuted, loadProgress, ninaFree, ninaPlays, saveHero, type Progress, saveMark, saveMuted, unlockedLevel } from "./progress";
+import { clearProgress, guessLang, loadHero, loadLang, loadMuted, loadProgress, ninaFree, ninaPlays, saveHero, type Progress, saveLang, saveMark, saveMuted, unlockedLevel } from "./progress";
 import { Sfx } from "./sfx";
 import { TouchPad } from "./TouchPad";
 import { BOSS_NAMES, CHAPTERS, chapterOf, isBossLevel, levelName, themeOf, TOTAL_LEVELS } from "./themes";
 
-type Screen = "menu" | "map" | "game";
+type Screen = "lang" | "menu" | "map" | "game";
 type Overlay = "none" | "loading" | "pause" | "complete" | "gameover";
 interface Hud {
   hearts: number; gems: number; total: number; stars: number; sec: number; mode: Mode;
@@ -22,10 +23,15 @@ const GEM_GOAL = 0.5;
 const HUD0: Hud = { hearts: 3, gems: 0, total: 0, stars: 0, sec: 0, mode: "normal", wings: 0, shield: 0, magnet: 0, speed: 0, friend: 0, bossHp: 0, bossMax: 0, swim: false, pct: 0 };
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 const chapterImage = (c: number) => imageUrl(backdropName(themeOf([1, 12, 22, 33, 41, 60, 62, 72, 81, 92][c] ?? 1)));
+const bossName = (l: number) => trName(BOSS_NAMES[CHAPTERS[chapterOf(l)]!.boss]);
 const NO_INPUT = () => ({ left: false, right: false, jump: false, jumpQueued: false });
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>("menu");
+  const [screen, setScreen] = useState<Screen>(() => (loadLang() ? "menu" : "lang"));
+  const [lang, setLangState] = useState<Lang>(() => loadLang() ?? guessLang());
+  setLang(lang); // `tr` lee el idioma de aquí; al cambiar el estado se redibuja todo
+  useEffect(() => { document.documentElement.lang = LANG_TAG[lang]; document.title = `${tr("Kira y sus")} ${tr("100 paseos")}`; }, [lang]);
+  const pickLang = useCallback((l: Lang) => { setLangState(l); saveLang(l); }, []);
   const [level, setLevel] = useState(1);
   const [run, setRun] = useState(0); // cambia al reiniciar el nivel
   const [progress, setProgress] = useState<Progress>(loadProgress);
@@ -67,12 +73,35 @@ export function App() {
     );
   }
   if (screen === "map") return <LevelMap progress={progress} onPlay={play} onBack={() => setScreen("menu")} onReset={() => { clearProgress(); setProgress({}); pickHero("kira"); }} />;
-  return <Menu hero={hero} onHero={pickHero} controls={controls} onControls={changeControls} progress={progress} muted={muted} onMute={toggleMute} onPlay={play} onMap={() => setScreen("map")} />;
+  if (screen === "lang") return <LangScreen onPick={(l) => { pickLang(l); setScreen("menu"); }} />;
+  return <Menu lang={lang} onLang={pickLang} hero={hero} onHero={pickHero} controls={controls} onControls={changeControls} progress={progress} muted={muted} onMute={toggleMute} onPlay={play} onMap={() => setScreen("map")} />;
+}
+
+/* ================= idioma ================= */
+
+/** Primera vez: se elige el idioma antes de ver nada más. El del celular va resaltado. */
+function LangScreen({ onPick }: { onPick: (l: Lang) => void }) {
+  return (
+    <main className="anim-screen fixed inset-0 overflow-y-auto bg-cover bg-bottom" style={{ backgroundImage: `url(${chapterImage(0)})` }}>
+      <div className="mx-auto flex min-h-full max-w-4xl flex-col items-center justify-center gap-6 px-5 py-6 pt-safe pb-safe landscape:flex-row landscape:gap-12">
+        <div className="flex shrink-0 items-end justify-center">
+          <img src={imageUrl("kira-quieta")} alt="Kira" className="anim-breathe relative z-10 h-48 drop-shadow-[0_14px_10px_rgb(30_20_10/0.4)] landscape:h-[52vh] landscape:max-h-72" />
+          <img src={imageUrl("nina-sentada")} alt="Nina" className="-ml-8 h-32 drop-shadow-[0_10px_8px_rgb(30_20_10/0.35)] landscape:h-[34vh] landscape:max-h-48" />
+        </div>
+        <div className="flex w-full max-w-sm flex-col gap-4">
+          <h1 className="titulo text-center text-4xl font-black leading-tight"><span lang="es">Elige tu idioma</span><br /><span lang="pt-BR">Escolha seu idioma</span></h1>
+          {LANGS.map(([l, name]) => (
+            <button key={l} type="button" lang={LANG_TAG[l]} onClick={() => onPick(l)} className={`boton min-h-[64px] w-full rounded-[22px] px-6 text-2xl font-black ${l === getLang() ? "bg-[var(--sol)]" : "bg-[var(--papel)]"}`}>{name}</button>
+          ))}
+        </div>
+      </div>
+    </main>
+  );
 }
 
 /* ================= portada ================= */
 
-function Menu({ hero, onHero, controls, onControls, progress, muted, onMute, onPlay, onMap }: { hero: Hero; onHero: (h: Hero) => void; controls: Controls; onControls: (c: Controls) => void; progress: Progress; muted: boolean; onMute: () => void; onPlay: (l: number) => void; onMap: () => void }) {
+function Menu({ lang, onLang, hero, onHero, controls, onControls, progress, muted, onMute, onPlay, onMap }: { lang: Lang; onLang: (l: Lang) => void; hero: Hero; onHero: (h: Hero) => void; controls: Controls; onControls: (c: Controls) => void; progress: Progress; muted: boolean; onMute: () => void; onPlay: (l: number) => void; onMap: () => void }) {
   const [help, setHelp] = useState(false);
   const [setup, setSetup] = useState(false);
   const next = unlockedLevel(progress);
@@ -90,33 +119,36 @@ function Menu({ hero, onHero, controls, onControls, progress, muted, onMute, onP
             {free && <img src={imageUrl(hero === "kira" ? "nina-sentada" : "kira-quieta")} alt={HERO_NAME[otherHero(hero)]} className={`-ml-10 drop-shadow-[0_10px_8px_rgb(30_20_10/0.35)] ${hero === "kira" ? "h-32 landscape:h-[34vh] landscape:max-h-52" : "h-36 landscape:h-[38vh] landscape:max-h-56"}`} />}
           </div>
           {playable && (
-            <div role="group" aria-label="Elige con quién jugar" className="flex overflow-hidden rounded-2xl border-[3px] border-[var(--tinta)]">
+            <div role="group" aria-label={tr("Elige con quién jugar")} className="flex overflow-hidden rounded-2xl border-[3px] border-[var(--tinta)]">
               {(["kira", "nina"] as const).map((h) => (
                 <button key={h} type="button" aria-pressed={hero === h} onClick={() => onHero(h)} className={`min-h-12 min-w-36 px-3 py-1 leading-tight ${hero === h ? "bg-[var(--sol)]" : "bg-[var(--papel)]"}`}>
                   <span className="block text-lg font-black">{HERO_NAME[h]}</span>
-                  <span className="block text-[13px] font-semibold text-[var(--tinta-suave)]">{h === "kira" ? "Corre más rápido" : "Salta más alto"}</span>
+                  <span className="block text-[13px] font-semibold text-[var(--tinta-suave)]">{tr(h === "kira" ? "Corre más rápido" : "Salta más alto")}</span>
                 </button>
               ))}
             </div>
           )}
-          {free && !playable && <p className="rounded-full bg-[var(--tinta)]/80 px-4 py-1 text-sm font-bold text-white">Completa el paseo {PLAY_NINA_LEVEL} para jugar con Nina</p>}
+          {free && !playable && <p className="rounded-full bg-[var(--tinta)]/80 px-4 py-1 text-sm font-bold text-white">{tr("Completa el paseo {n} para jugar con Nina", { n: PLAY_NINA_LEVEL })}</p>}
         </div>
         <div className="flex w-full max-w-md flex-col items-center gap-4 landscape:items-start">
-          <h1 className="titulo text-center text-6xl font-black leading-[0.95] landscape:text-left landscape:text-[clamp(2.6rem,13vh,4.4rem)]">Kira y sus<br />100 paseos</h1>
+          <h1 className="titulo text-center text-6xl font-black leading-[0.95] landscape:text-left landscape:text-[clamp(2.6rem,13vh,4.4rem)]">{tr("Kira y sus")}<br />{tr("100 paseos")}</h1>
           <button type="button" onClick={() => onPlay(next)} className="boton min-h-[64px] w-full rounded-[22px] bg-[var(--sol)] px-6 text-2xl font-black">
-            {fresh ? "Salir de paseo" : `Seguir en el paseo ${next}`}
+            {fresh ? tr("Salir de paseo") : tr("Seguir en el paseo {n}", { n: next })}
           </button>
           <div className={`grid w-full gap-3 ${isTouch() ? "grid-cols-[1fr_1fr_auto_auto]" : "grid-cols-[1fr_1fr_auto]"}`}>
-            <button type="button" onClick={onMap} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">Mapa</button>
-            <button type="button" onClick={() => setHelp(true)} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">Cómo jugar</button>
-            <button type="button" onClick={onMute} aria-label={muted ? "Activar sonido" : "Silenciar sonido"} className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><SoundIcon off={muted} /></button>
-            {isTouch() && <button type="button" onClick={() => setSetup(true)} aria-label="Ajustar los controles" className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><PadIcon /></button>}
+            <button type="button" onClick={onMap} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">{tr("Mapa")}</button>
+            <button type="button" onClick={() => setHelp(true)} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">{tr("Cómo jugar")}</button>
+            <button type="button" onClick={onMute} aria-label={tr(muted ? "Activar sonido" : "Silenciar sonido")} className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><SoundIcon off={muted} /></button>
+            {isTouch() && <button type="button" onClick={() => setSetup(true)} aria-label={tr("Ajustar los controles")} className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><PadIcon /></button>}
           </div>
           {!fresh && (
             <p className="rounded-full bg-[var(--tinta)]/80 px-4 py-1.5 text-base font-bold text-white">
-              {stars} de {TOTAL_LEVELS * 3} estrellas{golden > 0 && <span className="text-[var(--sol)]"> y {golden} {golden === 1 ? "hueso" : "huesos"} de oro</span>}
+              {tr("{n} de {m} estrellas", { n: stars, m: TOTAL_LEVELS * 3 })}{golden > 0 && <span className="text-[var(--sol)]">{tr(golden === 1 ? " y {n} hueso de oro" : " y {n} huesos de oro", { n: golden })}</span>}
             </p>
           )}
+          <div role="group" aria-label={tr("Idioma")} className="flex overflow-hidden rounded-2xl border-[3px] border-[var(--tinta)]">
+            {LANGS.map(([l, name]) => <button key={l} type="button" lang={LANG_TAG[l]} aria-pressed={l === lang} onClick={() => onLang(l)} className={`min-h-11 px-3.5 text-base font-extrabold ${l === lang ? "bg-[var(--sol)]" : "bg-[var(--papel)]"}`}>{name}</button>)}
+          </div>
         </div>
       </div>
       {help && <Help onClose={() => setHelp(false)} />}
@@ -126,48 +158,48 @@ function Menu({ hero, onHero, controls, onControls, progress, muted, onMute, onP
 }
 
 function Help({ onClose }: { onClose: () => void }) {
-  const rows: [string, string][] = [
+  const rows: [Txt, Txt][] = [
     ["Correr y saltar", "El pulgar izquierdo mueve y el derecho salta, en cualquier punto de su mitad de la pantalla. Mantén pulsado para llegar más alto. Con teclado: flechas o A y D, y espacio."],
     ["Traviesos", "Cáeles encima. Los que tienen pinchos no se pueden pisar."],
-    ["Estrellas", `Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes.`],
+    ["Estrellas", "Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes."],
     ["Hueso de oro", "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar."],
     ["Jefes", "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo."],
-    ["Picnic", "En los paseos 5, 15, 25… sus humanos las esperan en una manta. Kira corre con él y Nina con ella: un abrazo llena los corazones y da un poder."],
+    ["Picnic", "En los paseos 5, 15, 25… Bernard y Thays las esperan en una manta. Kira corre con Bernard y Nina con Thays: un abrazo llena los corazones y da un poder."],
     ["Zonas especiales", "En vuelo, toca para aletear. En cohete, mantén para subir. En carrera, solo salta."],
     ["Bajo el agua", "Toca SALTAR varias veces para nadar."],
     ["Nina", "Rescátala en el paseo 10. Después se asoma por algunas cajas: golpéalas y te ayudará un rato. Desde el paseo 20 también puedes jugar con ella."],
     ["Bebederos", "Guardan tu lugar. Si te quedas sin corazones, sigues desde el último."],
   ];
   return (
-    <Card title="Cómo jugar" wide>
+    <Card title={tr("Cómo jugar")} wide>
       <dl className="grid gap-3 sm:grid-cols-2">
-        {rows.map(([a, b]) => <div key={a}><dt className="text-lg font-extrabold leading-tight">{a}</dt><dd className="text-[15px] font-medium leading-snug text-[var(--tinta-suave)]">{b}</dd></div>)}
+        {rows.map(([a, b]) => <div key={a}><dt className="text-lg font-extrabold leading-tight">{tr(a)}</dt><dd className="text-[15px] font-medium leading-snug text-[var(--tinta-suave)]">{tr(b)}</dd></div>)}
       </dl>
-      <Btn main onClick={onClose}>Entendido</Btn>
+      <Btn main onClick={onClose}>{tr("Entendido")}</Btn>
     </Card>
   );
 }
 
 function Setup({ value, onChange, onClose }: { value: Controls; onChange: (c: Controls) => void; onClose: () => void }) {
   return (
-    <Card title="Controles" wide>
+    <Card title={tr("Controles")} wide>
       <div className="grid gap-4 sm:grid-cols-2">
         <Pick label="Movimiento" value={value.move} options={[["flechas", "Flechas"], ["palanca", "Palanca"]]} onPick={(move) => onChange({ ...value, move })}
-          note={value.move === "flechas" ? "Puedes deslizar el pulgar de una a otra sin levantarlo." : "Aparece donde apoyas el pulgar izquierdo."} />
+          note={tr(value.move === "flechas" ? "Puedes deslizar el pulgar de una a otra sin levantarlo." : "Aparece donde apoyas el pulgar izquierdo.")} />
         <Pick label="Tamaño" value={value.size} options={[[0, "Chico"], [1, "Normal"], [2, "Grande"]]} onPick={(size) => onChange({ ...value, size })} />
         <Pick label="Vibración" value={value.buzz} options={[[true, "Sí"], [false, "No"]]} onPick={(b) => { onChange({ ...value, buzz: b }); buzz(b, 30); }} />
         <Pick label="Pantalla" value={value.wide} options={[[true, "Horizontal"], [false, "Libre"]]} onPick={(wide) => onChange({ ...value, wide })} />
       </div>
-      <Btn main onClick={onClose}>Listo</Btn>
+      <Btn main onClick={onClose}>{tr("Listo")}</Btn>
     </Card>
   );
 }
-function Pick<T extends string | number | boolean>({ label, note, value, options, onPick }: { label: string; note?: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+function Pick<T extends string | number | boolean>({ label, note, value, options, onPick }: { label: Txt; note?: string; value: T; options: [T, Txt][]; onPick: (v: T) => void }) {
   return (
     <fieldset>
-      <legend className="mb-1.5 text-lg font-extrabold">{label}</legend>
+      <legend className="mb-1.5 text-lg font-extrabold">{tr(label)}</legend>
       <div className="flex overflow-hidden rounded-2xl border-[3px] border-[var(--tinta)]">
-        {options.map(([v, text]) => <button key={text} type="button" aria-pressed={v === value} onClick={() => onPick(v)} className={`min-h-12 flex-1 px-2 text-base font-extrabold ${v === value ? "bg-[var(--sol)]" : "bg-white"}`}>{text}</button>)}
+        {options.map(([v, text]) => <button key={text} type="button" aria-pressed={v === value} onClick={() => onPick(v)} className={`min-h-12 flex-1 px-2 text-base font-extrabold ${v === value ? "bg-[var(--sol)]" : "bg-white"}`}>{tr(text)}</button>)}
       </div>
       {note && <p className="mt-1 text-sm font-semibold leading-snug text-[var(--tinta-suave)]">{note}</p>}
     </fieldset>
@@ -190,9 +222,9 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
   return (
     <main className="anim-screen fixed inset-0 flex flex-col bg-[#24465a]">
       <header className="flex items-center gap-3 px-4 pb-3 pt-safe">
-        <button type="button" onClick={onBack} aria-label="Volver a la portada" className="boton mt-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--papel)]"><Arrow /></button>
-        <h1 className="mt-3 flex-1 text-2xl font-black text-white">Mapa de paseos</h1>
-        <p className="mt-3 text-base font-bold text-white">{Object.keys(progress).length} de {TOTAL_LEVELS}</p>
+        <button type="button" onClick={onBack} aria-label={tr("Volver a la portada")} className="boton mt-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--papel)]"><Arrow /></button>
+        <h1 className="mt-3 flex-1 text-2xl font-black text-white">{tr("Mapa de paseos")}</h1>
+        <p className="mt-3 text-base font-bold text-white">{tr("{n} de {m}", { n: Object.keys(progress).length, m: TOTAL_LEVELS })}</p>
       </header>
       <div className="flex-1 overflow-y-auto px-3 pb-6">
         <div className="mx-auto grid max-w-5xl gap-4 landscape:grid-cols-2">
@@ -205,8 +237,8 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
                 {locked && <div className="absolute inset-0 bg-[#1b2c3c]/70" />}
                 <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
                   <div className="rounded-2xl bg-[var(--papel)] px-3.5 py-1.5">
-                    <h2 className="text-lg font-black leading-tight">{ci + 1}. {c.name}</h2>
-                    <p className="text-[13px] font-semibold leading-tight text-[var(--tinta-suave)]">{c.tagline}</p>
+                    <h2 className="text-lg font-black leading-tight">{ci + 1}. {trName(c.name)}</h2>
+                    <p className="text-[13px] font-semibold leading-tight text-[var(--tinta-suave)]">{trName(c.tagline)}</p>
                   </div>
                 </div>
                 <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -219,7 +251,7 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
                   const boss = isBossLevel(l);
                   return (
                     <button key={l} type="button" disabled={shut} onClick={() => setPick(l)} aria-pressed={pick === l}
-                      aria-label={`Paseo ${l}: ${levelName(l)}${shut ? ", cerrado" : m ? `, ${m.stars} estrellas` : ""}`}
+                      aria-label={tr("Paseo {n}: {name}", { n: l, name: trName(levelName(l)) }) + (shut ? tr(", cerrado") : m ? tr(", {n} estrellas", { n: m.stars }) : "")}
                       className={`nodo absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[3px] border-[var(--tinta)] font-black ${boss ? "h-14 w-14 text-xl" : "h-12 w-12 text-lg"} ${shut ? "bg-[#9aa7ad] text-[#56646b]" : m ? "bg-[var(--papel)]" : "bg-[var(--sol)]"} ${pick === l ? "ring-4 ring-white" : ""} ${boss && !shut ? "!bg-[var(--collar)] text-white" : ""}`}
                       style={{ left: `${x}%`, top: `${y}%` }}>
                       <span className="leading-none">{l}</span>
@@ -235,22 +267,22 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
         <div className="mt-6 text-center">
           {ask ? (
             <div className="flex flex-wrap items-center justify-center gap-3 text-white">
-              <span className="font-bold">Se borran estrellas, tiempos y huesos de oro.</span>
-              <button type="button" onClick={() => { onReset(); setAsk(false); setPick(1); }} className="min-h-11 rounded-xl bg-[var(--collar)] px-4 font-extrabold">Borrar todo</button>
-              <button type="button" onClick={() => setAsk(false)} className="min-h-11 rounded-xl bg-white/20 px-4 font-extrabold">Cancelar</button>
+              <span className="font-bold">{tr("Se borran estrellas, tiempos y huesos de oro.")}</span>
+              <button type="button" onClick={() => { onReset(); setAsk(false); setPick(1); }} className="min-h-11 rounded-xl bg-[var(--collar)] px-4 font-extrabold">{tr("Borrar todo")}</button>
+              <button type="button" onClick={() => setAsk(false)} className="min-h-11 rounded-xl bg-white/20 px-4 font-extrabold">{tr("Cancelar")}</button>
             </div>
-          ) : <button type="button" onClick={() => setAsk(true)} className="min-h-11 px-4 font-semibold text-white/80 underline underline-offset-4">Borrar mi progreso</button>}
+          ) : <button type="button" onClick={() => setAsk(true)} className="min-h-11 px-4 font-semibold text-white/80 underline underline-offset-4">{tr("Borrar mi progreso")}</button>}
         </div>
       </div>
       <footer className="border-t-[3px] border-[var(--tinta)] bg-[var(--papel)] px-4 pt-3 pb-safe">
         <div className="mx-auto flex max-w-5xl items-center gap-4">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-black leading-tight">{pick}. {th.name}</p>
+            <p className="truncate text-lg font-black leading-tight">{pick}. {trName(th.name)}</p>
             <p className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--tinta-suave)]">
-              {isBossLevel(pick) ? `Jefe: ${BOSS_NAMES[CHAPTERS[chapterOf(pick)]!.boss]}. ` : ""}{th.tagline}{mark?.timeMs != null ? `. Mejor tiempo ${fmt(mark.timeMs)}` : ""}
+              {isBossLevel(pick) ? tr("Jefe: {name}. ", { name: bossName(pick) }) : ""}{trName(th.tagline)}{mark?.timeMs != null ? tr(". Mejor tiempo {t}", { t: fmt(mark.timeMs) }) : ""}
             </p>
           </div>
-          <button type="button" onClick={() => onPlay(pick)} className="boton mb-1 min-h-[52px] shrink-0 rounded-[18px] bg-[var(--sol)] px-7 text-xl font-black">Jugar</button>
+          <button type="button" onClick={() => onPlay(pick)} className="boton mb-1 min-h-[52px] shrink-0 rounded-[18px] bg-[var(--sol)] px-7 text-xl font-black">{tr("Jugar")}</button>
         </div>
       </footer>
     </main>
@@ -402,30 +434,30 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
   const resume = () => { void goFull(controls.wide); input.current = NO_INPUT(); setOverlay("none"); };
   const auto = hud.mode !== "normal";
   const name = HERO_NAME[hero];
-  const powers = ([[HERO_NAME[otherHero(hero)], hud.friend, "#ffc4d8"], ["Alas", hud.wings, "#cfefff"], ["Escudo", hud.shield, "#c9f5c4"], ["Imán", hud.magnet, "#ffd3cf"], ["Turbo", hud.speed, "#ffe9a0"]] as const).filter((p) => p[1] > 0);
+  const powers = ([[HERO_NAME[otherHero(hero)], hud.friend, "#ffc4d8"], [tr("Alas"), hud.wings, "#cfefff"], [tr("Escudo"), hud.shield, "#c9f5c4"], [tr("Imán"), hud.magnet, "#ffd3cf"], [tr("Turbo"), hud.speed, "#ffe9a0"]] as const).filter((p) => p[1] > 0);
 
   return (
     <div className="fixed inset-0 select-none overflow-hidden bg-[#1b2c3c]">
       <div ref={boxRef} className="absolute inset-0">
-        <canvas ref={canvasRef} className="h-full w-full" aria-label={`Paseo ${level}: ${theme.name}`} role="img" />
+        <canvas ref={canvasRef} className="h-full w-full" aria-label={tr("Paseo {n}: {name}", { n: level, name: trName(theme.name) })} role="img" />
       </div>
 
       {overlay !== "loading" && (
         <>
           <TouchPad controls={controls} auto={auto} active={overlay === "none"} onMove={steer} onJump={jump}
-            action={hud.mode === "flappy" ? "Aletear" : hud.mode === "jet" ? "Subir" : hud.swim ? "Nadar" : "Saltar"} />
+            action={tr(hud.mode === "flappy" ? "Aletear" : hud.mode === "jet" ? "Subir" : hud.swim ? "Nadar" : "Saltar")} />
           <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3 pt-safe px-safe">
             <div className="mt-2 flex flex-col items-start gap-1.5">
               <div className="flex items-center gap-3 rounded-2xl bg-[var(--tinta)]/75 px-3 py-1.5 text-white">
-                <span className="flex" role="img" aria-label={`${hud.hearts} corazones`}>{Array.from({ length: Math.max(3, hud.hearts) }, (_, i) => <HeartIcon key={i} on={i < hud.hearts} />)}</span>
-                <span className="flex items-center gap-1 text-[17px] font-extrabold tabular-nums" aria-label={`${hud.gems} de ${hud.total} huesitos`}><BoneIcon className="h-5 w-5" />{hud.gems}<span className="text-sm text-white/70">/{hud.total}</span></span>
-                <span className="flex" role="img" aria-label={`${hud.stars} de 3 estrellas grandes`}>{[1, 2, 3].map((i) => <StarIcon key={i} on={i <= hud.stars} size={19} />)}</span>
+                <span className="flex" role="img" aria-label={tr("{n} corazones", { n: hud.hearts })}>{Array.from({ length: Math.max(3, hud.hearts) }, (_, i) => <HeartIcon key={i} on={i < hud.hearts} />)}</span>
+                <span className="flex items-center gap-1 text-[17px] font-extrabold tabular-nums" aria-label={tr("{n} de {m} huesitos", { n: hud.gems, m: hud.total })}><BoneIcon className="h-5 w-5" />{hud.gems}<span className="text-sm text-white/70">/{hud.total}</span></span>
+                <span className="flex" role="img" aria-label={tr("{n} de 3 estrellas grandes", { n: hud.stars })}>{[1, 2, 3].map((i) => <StarIcon key={i} on={i <= hud.stars} size={19} />)}</span>
               </div>
               {powers.length > 0 && <div className="flex gap-1.5">{powers.map(([n, s, c]) => <span key={n} className="rounded-xl px-2.5 py-0.5 text-sm font-extrabold tabular-nums" style={{ background: c }}>{n} {s}</span>)}</div>}
             </div>
             <div className="pointer-events-auto mt-2 flex items-center gap-2">
               <span className="hidden rounded-xl bg-[var(--tinta)]/75 px-3 py-1.5 text-base font-bold tabular-nums text-white sm:block">{fmt(hud.sec * 1000)}</span>
-              <button type="button" onClick={() => setOverlay("pause")} aria-label="Pausar" className="flex h-12 w-12 items-center justify-center gap-1.5 rounded-2xl bg-[var(--tinta)]/75 active:bg-[var(--tinta)]">
+              <button type="button" onClick={() => setOverlay("pause")} aria-label={tr("Pausar")} className="flex h-12 w-12 items-center justify-center gap-1.5 rounded-2xl bg-[var(--tinta)]/75 active:bg-[var(--tinta)]">
                 <span className="h-5 w-1.5 rounded bg-white" /><span className="h-5 w-1.5 rounded bg-white" />
               </button>
             </div>
@@ -433,7 +465,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
 
           {hud.bossMax > 0 && (
             <div className="pointer-events-none absolute inset-x-0 top-[4.6rem] flex flex-col items-center px-6 landscape:top-4">
-              <p className="titulo text-lg font-black" style={{ WebkitTextStrokeWidth: 5 }}>{BOSS_NAMES[CHAPTERS[chapterOf(level)]!.boss]}</p>
+              <p className="titulo text-lg font-black" style={{ WebkitTextStrokeWidth: 5 }}>{bossName(level)}</p>
               <div className="flex w-52 gap-1 rounded-full border-[3px] border-[var(--tinta)] bg-[var(--tinta)] p-0.5">
                 {Array.from({ length: hud.bossMax }, (_, i) => <span key={i} className={`h-3 flex-1 first:rounded-l-full last:rounded-r-full ${i < hud.bossHp ? "bg-[var(--collar)]" : "bg-white/20"}`} />)}
               </div>
@@ -441,19 +473,19 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
           )}
           {intro && hud.bossMax === 0 && (
             <div className="anim-intro pointer-events-none absolute inset-x-0 top-[24%] px-6 text-center">
-              <p className="titulo text-4xl font-black leading-none">{theme.name}</p>
-              <p className="mx-auto mt-2 inline-block rounded-xl bg-[var(--tinta)]/75 px-3 py-1 text-[15px] font-bold text-white">{theme.tagline}</p>
+              <p className="titulo text-4xl font-black leading-none">{trName(theme.name)}</p>
+              <p className="mx-auto mt-2 inline-block rounded-xl bg-[var(--tinta)]/75 px-3 py-1 text-[15px] font-bold text-white">{trName(theme.tagline)}</p>
             </div>
           )}
           {auto && (
             <div className="pointer-events-none absolute inset-x-0 top-[4.8rem] flex flex-col items-center gap-1.5 landscape:top-4">
-              <div role="progressbar" aria-label="Avance del tramo" aria-valuenow={Math.max(0, hud.pct)} className="relative h-5 w-52 overflow-hidden rounded-full border-[3px] border-[var(--tinta)] bg-[var(--tinta)]/70">
+              <div role="progressbar" aria-label={tr("Avance del tramo")} aria-valuenow={Math.max(0, hud.pct)} className="relative h-5 w-52 overflow-hidden rounded-full border-[3px] border-[var(--tinta)] bg-[var(--tinta)]/70">
                 <div className="h-full bg-[var(--sol)] transition-[width] duration-150" style={{ width: `${Math.max(0, hud.pct)}%` }} />
                 {[1, 2].map((i) => <span key={i} className="absolute inset-y-0 w-0.5 bg-white/80" style={{ left: `${(i * 100) / 3}%` }} />)}
               </div>
               {hud.pct < 14 && (
                 <p key={hud.mode} className="anim-banner text-center text-base font-extrabold text-white [text-shadow:0_2px_0_var(--tinta),0_0_8px_var(--tinta)]">
-                  {hud.mode === "flappy" ? "Toca para aletear" : hud.mode === "jet" ? "Mantén para subir, suelta para bajar" : `${name} corre sola: tú solo salta`}
+                  {hud.mode === "dash" ? tr("{name} corre sola: tú solo salta", { name }) : tr(hud.mode === "flappy" ? "Toca para aletear" : "Mantén para subir, suelta para bajar")}
                 </p>
               )}
             </div>
@@ -463,51 +495,51 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
 
       {overlay === "loading" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-cover bg-center" style={{ backgroundImage: `url(${imageUrl(backdropName(theme))})` }}>
-          <p className="titulo px-6 text-center text-4xl font-black leading-none">{level}. {theme.name}</p>
-          <p className="rounded-xl bg-[var(--tinta)]/80 px-3 py-1 text-base font-bold text-white">Preparando el paseo</p>
+          <p className="titulo px-6 text-center text-4xl font-black leading-none">{level}. {trName(theme.name)}</p>
+          <p className="rounded-xl bg-[var(--tinta)]/80 px-3 py-1 text-base font-bold text-white">{tr("Preparando el paseo")}</p>
         </div>
       )}
       {overlay === "pause" && (
-        <Card tight title="En pausa" note={`${level}. ${theme.name}`}>
-          <Btn main onClick={resume}>Seguir jugando</Btn>
-          <Btn onClick={onRetry}>Empezar el nivel de nuevo</Btn>
-          <div className="grid grid-cols-2 gap-2.5"><Btn onClick={onMute}>{muted ? "Activar sonido" : "Silenciar"}</Btn><Btn onClick={() => setSetup(true)}>Controles</Btn></div>
-          <Btn onClick={() => onExit("map")}>Ir al mapa</Btn>
+        <Card tight title={tr("En pausa")} note={`${level}. ${trName(theme.name)}`}>
+          <Btn main onClick={resume}>{tr("Seguir jugando")}</Btn>
+          <Btn onClick={onRetry}>{tr("Empezar el nivel de nuevo")}</Btn>
+          <div className="grid grid-cols-2 gap-2.5"><Btn onClick={onMute}>{tr(muted ? "Activar sonido" : "Silenciar")}</Btn><Btn onClick={() => setSetup(true)}>{tr("Controles")}</Btn></div>
+          <Btn onClick={() => onExit("map")}>{tr("Ir al mapa")}</Btn>
         </Card>
       )}
       {setup && <Setup value={controls} onChange={onControls} onClose={() => setSetup(false)} />}
       {overlay === "gameover" && (
-        <Card tight title={`${name} necesita un descanso`} note={`${hero === "kira" ? "Él" : "Ella"} la lleva en brazos hasta el último bebedero.`}>
+        <Card tight title={tr("{name} necesita un descanso", { name })} note={tr(FAVORITE[hero] === "el" ? "Bernard la lleva en brazos hasta el último bebedero." : "Thays la lleva en brazos hasta el último bebedero.")}>
           <img src={imageUrl(`${FAVORITE[hero]}-carga`)} alt="" className="mx-auto h-36 landscape:h-28" />
-          <Btn main onClick={() => { revive(engRef.current!); resume(); }}>Seguir desde el bebedero</Btn>
-          <div className="grid gap-3 landscape:grid-cols-2"><Btn onClick={onRetry}>Empezar el nivel de nuevo</Btn><Btn onClick={() => onExit("map")}>Ir al mapa</Btn></div>
+          <Btn main onClick={() => { revive(engRef.current!); resume(); }}>{tr("Seguir desde el bebedero")}</Btn>
+          <div className="grid gap-3 landscape:grid-cols-2"><Btn onClick={onRetry}>{tr("Empezar el nivel de nuevo")}</Btn><Btn onClick={() => onExit("map")}>{tr("Ir al mapa")}</Btn></div>
         </Card>
       )}
       {overlay === "complete" && result && (
-        <Card tight title={level === TOTAL_LEVELS ? "¡Terminaste los 100 paseos!" : isBossLevel(level) ? "¡Capítulo completado!" : "¡Paseo completado!"}
-          note={level === TOTAL_LEVELS ? "El universo entero huele a huesito y Kira y Nina ya sueñan en su camita. ¡Felicidades, Bernard!" : undefined}>
-          {level === TOTAL_LEVELS && <div className="flex items-end justify-center gap-4 landscape:-my-1"><img src={imageUrl("ella-carga")} alt="Ella con Nina en brazos" className="h-44 landscape:h-24" /><img src={imageUrl("el-carga")} alt="Él con Kira en brazos" className="h-44 landscape:h-24" /></div>}
+        <Card tight title={tr(level === TOTAL_LEVELS ? "¡Terminaste los 100 paseos!" : isBossLevel(level) ? "¡Capítulo completado!" : "¡Paseo completado!")}
+          note={level === TOTAL_LEVELS ? tr("El universo entero huele a huesito y Kira y Nina ya sueñan en su camita. ¡Felicidades, Bernard y Thays!") : undefined}>
+          {level === TOTAL_LEVELS && <div className="flex items-end justify-center gap-4 landscape:-my-1"><img src={imageUrl("ella-carga")} alt={tr("Thays con Nina en brazos")} className="h-44 landscape:h-24" /><img src={imageUrl("el-carga")} alt={tr("Bernard con Kira en brazos")} className="h-44 landscape:h-24" /></div>}
           {(result.rescued || (level === PLAY_NINA_LEVEL && !wasPlayable.current)) && (
             <div className="flex items-center gap-3 rounded-2xl border-[3px] border-[#e0507e] bg-[#ffe3ec] px-3 py-2 landscape:py-1">
               <img src={imageUrl("nina-sentada")} alt="" className="h-16 landscape:h-12" />
-              <p className="text-base font-bold leading-snug">{result.rescued
+              <p className="text-base font-bold leading-snug">{tr(result.rescued
                 ? "¡Rescataste a Nina! Si la ves asomada en una caja, golpéala y saldrá a ayudarte."
-                : "¡Ahora puedes jugar con Nina! Elígela en la portada."}</p>
+                : "¡Ahora puedes jugar con Nina! Elígela en la portada.")}</p>
             </div>
           )}
-          <div className="flex justify-center gap-1 landscape:-my-2" role="img" aria-label={`${result.stars} de 3 estrellas`}>
+          <div className="flex justify-center gap-1 landscape:-my-2" role="img" aria-label={tr("{n} de 3 estrellas", { n: result.stars })}>
             {[1, 2, 3].map((i) => <span key={i} style={i <= result.stars ? { animation: `starPop .5s ${0.18 * i}s both` } : undefined}><StarIcon on={i <= result.stars} size={i === 2 ? 70 : 54} /></span>)}
           </div>
           <ul className="grid gap-x-4 gap-y-1.5 text-[17px] font-bold landscape:grid-cols-2 landscape:text-[15px]">
-            <Row ok={result.gems >= result.total * GEM_GOAL}>{result.gems} de {result.total} huesitos{result.gems < result.total * GEM_GOAL && `, faltan ${Math.ceil(result.total * GEM_GOAL) - result.gems}`}</Row>
-            <Row ok={result.big >= 3}>{result.big} de 3 estrellas grandes</Row>
-            <Row ok={result.golden} gold>{result.golden ? "Hueso de oro encontrado" : "Falta el hueso de oro"}</Row>
-            <li className="text-center text-[var(--tinta-suave)] landscape:text-left">Tiempo {fmt(result.timeMs)}{result.record && ", ¡tu mejor marca!"}</li>
+            <Row ok={result.gems >= result.total * GEM_GOAL}>{tr("{n} de {m} huesitos", { n: result.gems, m: result.total })}{result.gems < result.total * GEM_GOAL && tr(", faltan {n}", { n: Math.ceil(result.total * GEM_GOAL) - result.gems })}</Row>
+            <Row ok={result.big >= 3}>{tr("{n} de 3 estrellas grandes", { n: result.big })}</Row>
+            <Row ok={result.golden} gold>{tr(result.golden ? "Hueso de oro encontrado" : "Falta el hueso de oro")}</Row>
+            <li className="text-center text-[var(--tinta-suave)] landscape:text-left">{tr("Tiempo {t}", { t: fmt(result.timeMs) })}{result.record && tr(", ¡tu mejor marca!")}</li>
           </ul>
           <div className="grid grid-cols-2 gap-2.5 landscape:grid-cols-[2fr_1fr_1fr]">
-            <div className="col-span-2 landscape:col-span-1"><Btn main onClick={onNext}>{level < TOTAL_LEVELS ? "Siguiente paseo" : "Ver el mapa"}</Btn></div>
-            <Btn onClick={onRetry}>Repetir</Btn>
-            <Btn onClick={() => onExit("map")}>Mapa</Btn>
+            <div className="col-span-2 landscape:col-span-1"><Btn main onClick={onNext}>{tr(level < TOTAL_LEVELS ? "Siguiente paseo" : "Ver el mapa")}</Btn></div>
+            <Btn onClick={onRetry}>{tr("Repetir")}</Btn>
+            <Btn onClick={() => onExit("map")}>{tr("Mapa")}</Btn>
           </div>
         </Card>
       )}
