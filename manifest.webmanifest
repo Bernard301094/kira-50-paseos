@@ -1,0 +1,37 @@
+{
+  "name": "Kira y sus 100 paseos",
+  "short_name": "Kira",
+  "description": "Juego de plataformas con 100 niveles, 10 jefes y una perrita valiente.",
+  "lang": "es",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "background_color": "#24465a",
+  "theme_color": "#24465a",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "icono-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

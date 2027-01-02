@@ -1,11 +1,13 @@
 // Pantallas: portada, mapa y partida. El motor está en engine.ts y el dibujo en art/.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { imageUrl } from "./art/images";
 import { backdropName } from "./art/backdrop";
 import { baseScale, Scene } from "./art/scene";
 import { createEngine, type Engine, type Mode, revive, updateEngine } from "./engine";
+import { buzz, type Controls, goFull, isTouch, keepAwake, loadControls, saveControls } from "./phone";
 import { clearProgress, loadMuted, loadProgress, type Progress, saveMark, saveMuted, unlockedLevel } from "./progress";
 import { Sfx } from "./sfx";
+import { TouchPad } from "./TouchPad";
 import { BOSS_NAMES, CHAPTERS, chapterOf, isBossLevel, levelName, themeOf, TOTAL_LEVELS } from "./themes";
 
 type Screen = "menu" | "map" | "game";
@@ -33,24 +35,44 @@ export function App() {
   sfx.current.muted = muted;
   useEffect(() => { saveMuted(muted); }, [muted]);
 
-  const play = useCallback((l: number) => { setLevel(l); setRun((r) => r + 1); setScreen("game"); }, []);
+  const [controls, setControls] = useState<Controls>(loadControls);
+  const wide = useRef(controls.wide);
+  const changeControls = useCallback((c: Controls) => {
+    setControls(c);
+    saveControls(c);
+    if (c.wide !== wide.current) { wide.current = c.wide; void goFull(c.wide); }
+  }, []);
+
+  const play = useCallback((l: number) => { void goFull(wide.current); setLevel(l); setRun((r) => r + 1); setScreen("game"); }, []);
   const toggleMute = useCallback(() => setMuted((m) => !m), []);
+
+  /* ----- botón Atrás del celular ----- */
+  const backRef = useRef<(() => boolean) | null>(null);
+  const playing = screen === "game";
+  useEffect(() => {
+    if (!playing) return;
+    history.pushState({ kira: 1 }, "");
+    const back = () => { if (backRef.current?.()) history.pushState({ kira: 1 }, ""); else setScreen("map"); };
+    window.addEventListener("popstate", back);
+    return () => { window.removeEventListener("popstate", back); if ((history.state as { kira?: number } | null)?.kira) history.back(); };
+  }, [playing]);
 
   if (screen === "game") {
     return (
-      <Game key={run} level={level} sfx={sfx.current} muted={muted} onMute={toggleMute} best={progress[level]?.timeMs ?? null}
+      <Game key={run} backRef={backRef} level={level} controls={controls} onControls={changeControls} sfx={sfx.current} muted={muted} onMute={toggleMute} best={progress[level]?.timeMs ?? null}
         onDone={(r) => setProgress((p) => saveMark(p, level, { stars: r.stars, timeMs: r.timeMs, golden: r.golden }))}
         onNext={() => (level < TOTAL_LEVELS ? play(level + 1) : setScreen("map"))} onRetry={() => play(level)} onExit={setScreen} />
     );
   }
   if (screen === "map") return <LevelMap progress={progress} onPlay={play} onBack={() => setScreen("menu")} onReset={() => { clearProgress(); setProgress({}); }} />;
-  return <Menu progress={progress} muted={muted} onMute={toggleMute} onPlay={play} onMap={() => setScreen("map")} />;
+  return <Menu controls={controls} onControls={changeControls} progress={progress} muted={muted} onMute={toggleMute} onPlay={play} onMap={() => setScreen("map")} />;
 }
 
 /* ================= portada ================= */
 
-function Menu({ progress, muted, onMute, onPlay, onMap }: { progress: Progress; muted: boolean; onMute: () => void; onPlay: (l: number) => void; onMap: () => void }) {
+function Menu({ controls, onControls, progress, muted, onMute, onPlay, onMap }: { controls: Controls; onControls: (c: Controls) => void; progress: Progress; muted: boolean; onMute: () => void; onPlay: (l: number) => void; onMap: () => void }) {
   const [help, setHelp] = useState(false);
+  const [setup, setSetup] = useState(false);
   const next = unlockedLevel(progress);
   const fresh = Object.keys(progress).length === 0;
   const stars = Object.values(progress).reduce((a, r) => a + r.stars, 0);
@@ -66,10 +88,11 @@ function Menu({ progress, muted, onMute, onPlay, onMap }: { progress: Progress; 
           <button type="button" onClick={() => onPlay(next)} className="boton min-h-[64px] w-full rounded-[22px] bg-[var(--sol)] px-6 text-2xl font-black">
             {fresh ? "Salir de paseo" : `Seguir en el paseo ${next}`}
           </button>
-          <div className="grid w-full grid-cols-[1fr_1fr_auto] gap-3">
+          <div className={`grid w-full gap-3 ${isTouch() ? "grid-cols-[1fr_1fr_auto_auto]" : "grid-cols-[1fr_1fr_auto]"}`}>
             <button type="button" onClick={onMap} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">Mapa</button>
             <button type="button" onClick={() => setHelp(true)} className="boton min-h-[52px] rounded-[18px] bg-[var(--papel)] px-3 text-lg font-extrabold">Cómo jugar</button>
             <button type="button" onClick={onMute} aria-label={muted ? "Activar sonido" : "Silenciar sonido"} className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><SoundIcon off={muted} /></button>
+            {isTouch() && <button type="button" onClick={() => setSetup(true)} aria-label="Ajustar los controles" className="boton flex min-h-[52px] w-14 items-center justify-center rounded-[18px] bg-[var(--papel)]"><PadIcon /></button>}
           </div>
           {!fresh && (
             <p className="rounded-full bg-[var(--tinta)]/80 px-4 py-1.5 text-base font-bold text-white">
@@ -79,13 +102,14 @@ function Menu({ progress, muted, onMute, onPlay, onMap }: { progress: Progress; 
         </div>
       </div>
       {help && <Help onClose={() => setHelp(false)} />}
+      {setup && <Setup value={controls} onChange={onControls} onClose={() => setSetup(false)} />}
     </main>
   );
 }
 
 function Help({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
-    ["Correr y saltar", "Usa las flechas de la pantalla y SALTAR. Mantén pulsado para llegar más alto. Con teclado: flechas o A y D, y espacio."],
+    ["Correr y saltar", "El pulgar izquierdo mueve y el derecho salta, en cualquier punto de su mitad de la pantalla. Mantén pulsado para llegar más alto. Con teclado: flechas o A y D, y espacio."],
     ["Traviesos", "Cáeles encima. Los que tienen pinchos no se pueden pisar."],
     ["Estrellas", `Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes.`],
     ["Hueso de oro", "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar."],
@@ -101,6 +125,32 @@ function Help({ onClose }: { onClose: () => void }) {
       </dl>
       <Btn main onClick={onClose}>Entendido</Btn>
     </Card>
+  );
+}
+
+function Setup({ value, onChange, onClose }: { value: Controls; onChange: (c: Controls) => void; onClose: () => void }) {
+  return (
+    <Card title="Controles" wide>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Pick label="Movimiento" value={value.move} options={[["flechas", "Flechas"], ["palanca", "Palanca"]]} onPick={(move) => onChange({ ...value, move })}
+          note={value.move === "flechas" ? "Puedes deslizar el pulgar de una a otra sin levantarlo." : "Aparece donde apoyas el pulgar izquierdo."} />
+        <Pick label="Tamaño" value={value.size} options={[[0, "Chico"], [1, "Normal"], [2, "Grande"]]} onPick={(size) => onChange({ ...value, size })} />
+        <Pick label="Vibración" value={value.buzz} options={[[true, "Sí"], [false, "No"]]} onPick={(b) => { onChange({ ...value, buzz: b }); buzz(b, 30); }} />
+        <Pick label="Pantalla" value={value.wide} options={[[true, "Horizontal"], [false, "Libre"]]} onPick={(wide) => onChange({ ...value, wide })} />
+      </div>
+      <Btn main onClick={onClose}>Listo</Btn>
+    </Card>
+  );
+}
+function Pick<T extends string | number | boolean>({ label, note, value, options, onPick }: { label: string; note?: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-lg font-extrabold">{label}</legend>
+      <div className="flex overflow-hidden rounded-2xl border-[3px] border-[var(--tinta)]">
+        {options.map(([v, text]) => <button key={text} type="button" aria-pressed={v === value} onClick={() => onPick(v)} className={`min-h-12 flex-1 px-2 text-base font-extrabold ${v === value ? "bg-[var(--sol)]" : "bg-white"}`}>{text}</button>)}
+      </div>
+      {note && <p className="mt-1 text-sm font-semibold leading-snug text-[var(--tinta-suave)]">{note}</p>}
+    </fieldset>
   );
 }
 
@@ -189,8 +239,8 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
 
 /* ================= partida ================= */
 
-function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit }: {
-  level: number; sfx: Sfx; muted: boolean; best: number | null; onMute: () => void; onDone: (r: Result) => void;
+function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit }: {
+  level: number; backRef: RefObject<(() => boolean) | null>; controls: Controls; onControls: (c: Controls) => void; sfx: Sfx; muted: boolean; best: number | null; onMute: () => void; onDone: (r: Result) => void;
   onNext: () => void; onRetry: () => void; onExit: (s: Screen) => void;
 }) {
   const [overlay, setOverlay] = useState<Overlay>("loading");
@@ -207,7 +257,20 @@ function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit
   done.current = onDone;
   const theme = themeOf(level);
 
-  const jump = (on: boolean) => { if (on && !input.current.jump) input.current.jumpQueued = true; input.current.jump = on; };
+  const [setup, setSetup] = useState(false);
+  const shake = useRef(controls.buzz);
+  shake.current = controls.buzz;
+
+  const jump = useCallback((on: boolean) => { if (on && !input.current.jump) input.current.jumpQueued = true; input.current.jump = on; }, []);
+  const steer = useCallback((d: -1 | 0 | 1) => { input.current.left = d < 0; input.current.right = d > 0; }, []);
+
+  /* ----- celular: pantalla encendida y botón Atrás ----- */
+  useEffect(() => keepAwake(), []);
+  useEffect(() => {
+    // Atrás pausa la partida; si ya estaba en pausa, App vuelve al mapa.
+    backRef.current = () => { if (overlayRef.current !== "none") return false; setOverlay("pause"); return true; };
+    return () => { backRef.current = null; };
+  }, [backRef]);
 
   /* ----- teclado y pausa automática ----- */
   useEffect(() => {
@@ -232,7 +295,7 @@ function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit
       window.removeEventListener("keydown", down); window.removeEventListener("keyup", up);
       window.removeEventListener("blur", away); document.removeEventListener("visibilitychange", hide);
     };
-  }, [onMute]);
+  }, [onMute, jump]);
 
   /* ----- bucle ----- */
   useEffect(() => {
@@ -249,6 +312,7 @@ function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit
     let w = 0, h = 0, dpr = 1;
     let sharp = 2; // tope de nitidez: baja solo si el celular no llega a 45 fps
     let avg = 0.016, slowFrames = 0;
+    let feel = { hearts: eng.hearts, hurt: 0, boss: eng.boss?.hp ?? 0 }; // para vibrar con los golpes
     const measure = () => {
       const r = box.getBoundingClientRect();
       w = Math.max(280, r.width); h = Math.max(240, r.height);
@@ -282,6 +346,9 @@ function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit
         const s = baseScale(w, h) * eng.zoom;
         if (eng.won) { input.current = NO_INPUT(); }
         updateEngine(eng, dt, input.current, sfx, w / s, h / s, { onWin: win, onGameOver: () => { sfx.lose(); setOverlay("gameover"); } });
+        if (eng.hearts < feel.hearts || eng.hurtT > feel.hurt) buzz(shake.current, 70);
+        else if (eng.boss && eng.boss.hp < feel.boss) buzz(shake.current, [40, 30, 60]);
+        feel = { hearts: eng.hearts, hurt: eng.hurtT, boss: eng.boss?.hp ?? 0 };
         const b = eng.fighting && eng.boss?.state !== "gone" ? eng.boss : null;
         const z = eng.mode !== "normal" ? eng.data.zones.find((k) => eng.px + 11 >= k.x1 && eng.px + 11 < k.x2) : undefined;
         const n: Hud = {
@@ -299,30 +366,32 @@ function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit
       await document.fonts.load("800 16px 'Grandstander Variable'").catch(() => {});
       const s = await Scene.load(eng, w, h, dpr);
       if (stop) return;
+      s.fit(w, h, dpr); // la pantalla pudo girar mientras cargaba
       scene = s;
       last = performance.now();
       setOverlay("none");
       t1 = window.setTimeout(() => setIntro(false), 2600);
     })();
     raf = requestAnimationFrame(frame);
-    (window as unknown as { __kira?: unknown }).__kira = { eng, input: input.current };
+    (window as unknown as { __kira?: unknown }).__kira = { eng, inputNow: () => input.current };
     return () => { stop = true; cancelAnimationFrame(raf); clearTimeout(t1); ro.disconnect(); };
   }, [level, sfx]);
 
-  const resume = () => { input.current = NO_INPUT(); setOverlay("none"); };
+  const resume = () => { void goFull(controls.wide); input.current = NO_INPUT(); setOverlay("none"); };
   const auto = hud.mode !== "normal";
   const powers = ([["Alas", hud.wings, "#cfefff"], ["Escudo", hud.shield, "#c9f5c4"], ["Imán", hud.magnet, "#ffd3cf"], ["Turbo", hud.speed, "#ffe9a0"]] as const).filter((p) => p[1] > 0);
 
   return (
     <div className="fixed inset-0 select-none overflow-hidden bg-[#1b2c3c]">
-      <div ref={boxRef} className="absolute inset-0" style={{ touchAction: "none" }}
-        onPointerDown={() => { if (auto) jump(true); }} onPointerUp={() => jump(false)} onPointerCancel={() => jump(false)} onPointerLeave={() => jump(false)}>
+      <div ref={boxRef} className="absolute inset-0">
         <canvas ref={canvasRef} className="h-full w-full" aria-label={`Paseo ${level}: ${theme.name}`} role="img" />
       </div>
 
       {overlay !== "loading" && (
         <>
-          <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3 pt-safe">
+          <TouchPad controls={controls} auto={auto} active={overlay === "none"} onMove={steer} onJump={jump}
+            action={hud.mode === "flappy" ? "Aletear" : hud.mode === "jet" ? "Subir" : hud.swim ? "Nadar" : "Saltar"} />
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3 pt-safe px-safe">
             <div className="mt-2 flex flex-col items-start gap-1.5">
               <div className="flex items-center gap-3 rounded-2xl bg-[var(--tinta)]/75 px-3 py-1.5 text-white">
                 <span className="flex" role="img" aria-label={`${hud.hearts} corazones`}>{Array.from({ length: Math.max(3, hud.hearts) }, (_, i) => <HeartIcon key={i} on={i < hud.hearts} />)}</span>
@@ -366,14 +435,6 @@ function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit
               )}
             </div>
           )}
-
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between p-4 pb-safe" style={{ touchAction: "none" }}>
-            <div className={`flex gap-3 ${auto ? "invisible" : ""}`}>
-              <Hold label="Ir a la izquierda" onChange={(v) => { input.current.left = v; }} className="h-[76px] w-[76px]"><Arrow big /></Hold>
-              <Hold label="Ir a la derecha" onChange={(v) => { input.current.right = v; }} className="h-[76px] w-[76px]"><Arrow big right /></Hold>
-            </div>
-            <Hold label="Saltar" onChange={jump} className="h-[96px] w-[96px] !bg-[var(--sol)]/85 text-lg font-black">{hud.mode === "flappy" ? "Aletear" : hud.mode === "jet" ? "Subir" : hud.swim ? "Nadar" : "Saltar"}</Hold>
-          </div>
         </>
       )}
 
@@ -384,13 +445,14 @@ function Game({ level, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit
         </div>
       )}
       {overlay === "pause" && (
-        <Card title="En pausa" note={`${level}. ${theme.name}`}>
+        <Card tight title="En pausa" note={`${level}. ${theme.name}`}>
           <Btn main onClick={resume}>Seguir jugando</Btn>
           <Btn onClick={onRetry}>Empezar el nivel de nuevo</Btn>
-          <Btn onClick={onMute}>{muted ? "Activar sonido" : "Silenciar sonido"}</Btn>
+          <div className="grid grid-cols-2 gap-2.5"><Btn onClick={onMute}>{muted ? "Activar sonido" : "Silenciar"}</Btn><Btn onClick={() => setSetup(true)}>Controles</Btn></div>
           <Btn onClick={() => onExit("map")}>Ir al mapa</Btn>
         </Card>
       )}
+      {setup && <Setup value={controls} onChange={onControls} onClose={() => setSetup(false)} />}
       {overlay === "gameover" && (
         <Card title="Kira necesita un descanso" note="Puedes seguir desde el último bebedero, con los huesitos que llevas.">
           <img src={imageUrl("kira-duerme")} alt="" className="mx-auto h-20" />
@@ -441,16 +503,6 @@ function Card({ title, note, wide, tight, children }: { title: string; note?: st
 function Btn({ main, onClick, children }: { main?: boolean; onClick: () => void; children: ReactNode }) {
   return <button type="button" onClick={onClick} className={`boton min-h-[52px] w-full rounded-[18px] px-4 text-lg font-extrabold ${main ? "bg-[var(--sol)]" : "bg-white"}`}>{children}</button>;
 }
-function Hold({ label, className = "", onChange, children }: { label: string; className?: string; onChange: (v: boolean) => void; children: ReactNode }) {
-  return (
-    <button type="button" aria-label={label} style={{ touchAction: "none" }}
-      className={`pointer-events-auto flex items-center justify-center rounded-full border-[3px] border-[var(--tinta)]/70 bg-white/55 text-[var(--tinta)] active:scale-95 active:bg-white/80 ${className}`}
-      onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); onChange(true); }}
-      onPointerUp={() => onChange(false)} onPointerCancel={() => onChange(false)} onLostPointerCapture={() => onChange(false)} onContextMenu={(e) => e.preventDefault()}>
-      {children}
-    </button>
-  );
-}
 const INK = "#3b2416";
 function StarIcon({ on, size }: { on: boolean; size: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden><path d="M12 2.2l2.9 6.2 6.7.8-5 4.6 1.4 6.7-6-3.4-6 3.4 1.4-6.7-5-4.6 6.7-.8z" fill={on ? "#ffc83d" : "#c9bda8"} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" /></svg>;
@@ -461,9 +513,12 @@ function HeartIcon({ on }: { on: boolean }) {
 function BoneIcon({ className = "", gold }: { className?: string; gold?: boolean }) {
   return <svg viewBox="-18 -18 36 36" className={className} aria-hidden><path transform="rotate(-42)" d="M-7 -3 C-8 -8 -15 -8 -15 -3 C-15 -1.4 -14 -.6 -13 0 C-14 .6 -15 1.4 -15 3 C-15 8 -8 8 -7 3 L7 3 C8 8 15 8 15 3 C15 1.4 14 .6 13 0 C14 -.6 15 -1.4 15 -3 C15 -8 8 -8 7 -3 Z" fill={gold ? "#ffc83d" : "#fff6e0"} stroke={INK} strokeWidth="2.4" strokeLinejoin="round" /></svg>;
 }
-function Arrow({ right, big }: { right?: boolean; big?: boolean }) {
-  return <svg width={big ? 38 : 24} height={big ? 38 : 24} viewBox="0 0 24 24" aria-hidden style={right ? { transform: "scaleX(-1)" } : undefined}><path d="M15 4.5L6.5 12l8.5 7.5" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+function Arrow() {
+  return <svg width={24} height={24} viewBox="0 0 24 24" aria-hidden><path d="M15 4.5L6.5 12l8.5 7.5" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 function SoundIcon({ off }: { off: boolean }) {
   return <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden fill="none" stroke={INK} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill={INK} />{off ? <path d="M16 9.5l5 5m0-5l-5 5" /> : <path d="M15.5 9a4.5 4.5 0 010 6M18 6.5a8 8 0 010 11" />}</svg>;
+}
+function PadIcon() {
+  return <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden fill="none" stroke={INK} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 7h10a5 5 0 014.9 4l.9 4.4a2.4 2.4 0 01-4.2 2L16.5 15h-9l-2.1 2.4a2.4 2.4 0 01-4.2-2L2.1 11A5 5 0 017 7z" /><path d="M6 11h4M8 9v4M15.5 11.5h.01M18 9.8h.01" /></svg>;
 }

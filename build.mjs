@@ -76,11 +76,14 @@ const html = `<!doctype html>
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E"
     />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icono-192.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>Kira y sus 100 paseos</title>
     <style>${css.replaceAll("</style", "<\\/style")}</style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p style="position:fixed;inset:0;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;font:800 28px/1.2 system-ui,sans-serif;color:#fff">Kira se está poniendo<br />el collar…</p></div>
     <script>${js}</script>
   </body>
 </html>

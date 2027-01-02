@@ -7,7 +7,10 @@ encantado y la luna. Cada capítulo termina con un **jefe**.
 
 ## Cómo jugar
 
-- **Correr y saltar:** botones en pantalla, o flechas / `A` `D` y espacio. Mantén
+- **En el celular:** el pulgar izquierdo mueve y el derecho salta, en cualquier
+  punto de su mitad de la pantalla. En **Controles** eliges flechas o palanca, el
+  tamaño, la vibración y si la pantalla se queda en horizontal.
+- **Con teclado:** flechas o `A` `D` para correr y espacio para saltar. Mantén
   pulsado el salto para llegar más alto.
 - **Traviesos:** cáeles encima. Los que tienen pinchos no se pueden pisar.
 - **Estrellas:** una por llegar, otra por juntar la mitad de los huesitos y otra
@@ -32,6 +35,16 @@ porque los recorridos son más largos.
 `index.html` es autocontenido: ábrelo con doble clic o publícalo en GitHub Pages
 (Settings → Pages → rama `main`, carpeta raíz). Funciona sin conexión.
 
+## Publicarlo en Vercel
+
+En vercel.com: **Add New → Project**, importa este repositorio y pulsa
+**Deploy**, sin cambiar nada. `vercel.json` y `.vercelignore` ya indican que solo
+hay que servir el `index.html` compilado. Después, cada `git push` a `main`
+publica la versión nueva.
+
+Desde la dirección de Vercel se puede **instalar como app** (menú de Chrome →
+Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
+
 ## El código
 
 | Archivo | Qué hace |
@@ -41,6 +54,8 @@ porque los recorridos son más largos.
 | `src/engine.ts` | Física, traviesos y jefes. No dibuja nada. |
 | `src/art/` | Todo el dibujo: fondo, terreno, piezas, personajes y escena. |
 | `src/App.tsx` | Portada, mapa, partida y controles. |
+| `src/TouchPad.tsx` | Los controles táctiles. |
+| `src/phone.ts` | Pantalla completa, vibración y preferencias. |
 | `src/progress.ts` | Guarda y carga el progreso. |
 | `tools/bot.ts` | Un bot que juega los niveles para comprobar que se pueden terminar. |
 | `tools/recortar.py` | Recorta láminas de personajes con fondo magenta. |

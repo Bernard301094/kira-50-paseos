@@ -13,3 +13,7 @@ createRoot(rootEl).render(
     <App />
   </StrictMode>,
 );
+
+// En la web se puede instalar como app y jugar sin conexión. Abierto como
+// archivo suelto (file://) no hay nada que instalar.
+if (location.protocol !== "file:" && window.isSecureContext && "serviceWorker" in navigator) void navigator.serviceWorker.register("sw.js").catch(() => {});

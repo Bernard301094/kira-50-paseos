@@ -46,6 +46,8 @@ body {
   background: #24465a;
   color: var(--tinta);
   overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 /* Título de portada: letra clara con borde de tinta */
@@ -87,6 +89,20 @@ button {
 
 @utility pb-safe {
   padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* Cámara frontal y bordes curvos, también en horizontal. */
+@utility px-safe {
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+/* Botones separados del borde: ahí Android reserva el gesto de volver. */
+.mandos {
+  padding: 0 max(1.75rem, calc(env(safe-area-inset-right, 0px) + 0.75rem)) max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem))
+    max(1.75rem, calc(env(safe-area-inset-left, 0px) + 0.75rem));
+}
+@media (orientation: portrait) {
+  .mandos { padding-left: 1rem; padding-right: 1rem; padding-bottom: 2.25rem; }
 }
 
 html,
