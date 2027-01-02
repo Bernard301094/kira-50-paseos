@@ -10,7 +10,7 @@ import { al, dark, el, type G, glow, light, li, pa, paw, po, put, rg, rr, shadow
 import { codeItem } from "./props";
 
 /** Recorte a la altura pedida, apoyado en el centro de la base. */
-function cut(name: string, h: number, anchor: "feet" | "center" = "feet", ink = 0): Sprite | null {
+export function cut(name: string, h: number, anchor: "feet" | "center" = "feet", ink = 0): Sprite | null {
   const img = imageNow(name);
   if (!img) return null;
   const w = (img.width / img.height) * h;
@@ -297,7 +297,7 @@ export function drawBuddy(g: G, eng: Engine, b: Buddy, t: number) {
 }
 
 /** La perrita que espera: Nina sentada, Kira de pie; con casco donde no hay aire. */
-function drawResting(g: G, who: Hero, x: number, y: number, face: 1 | -1, sy: number, suit: boolean, standing = false) {
+export function drawResting(g: G, who: Hero, x: number, y: number, face: 1 | -1, sy: number, suit: boolean, standing = false) {
   const sitting = who === "nina" && !standing;
   const name = sitting ? "nina-sentada" : `${who}-quieta`;
   const s = cut(name, TALLNESS[who] * ratio(name, `${who}-quieta`));

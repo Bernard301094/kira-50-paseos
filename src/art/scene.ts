@@ -9,6 +9,7 @@ import {
 import { type Backdrop, backdropName, drawBackdrop, makeBackdrop } from "./backdrop";
 import type { Zap } from "../ataques";
 import { drawStatus, drawTravShot, drawZap } from "./ataques";
+import { drawMission, drawMissionFront, freeMission, missionCast } from "./misiones";
 import { keepOnly, loadImage } from "./images";
 import { al, canvas, clearSprites, ctx2d, dark, el, type G, glow, hash, heart, hg, li, light, mix, pa, paw, po, put, resolution, rg, rr, setResolution, sprite, star, TAU, vg } from "./paint";
 import { drawHazard, drawPlatform, drawSpring, drawWheel } from "./props";
@@ -33,7 +34,7 @@ export class Scene {
     const s = new Scene(eng);
     const th = eng.data.theme;
     clearSprites();
-    const cast = [backdropName(th), ...castFor(eng.data.level, eng.data.enemies, eng.data.arena?.boss ?? null, !!eng.data.arena || !!eng.data.picnic)];
+    const cast = [backdropName(th), ...castFor(eng.data.level, eng.data.enemies, eng.data.arena?.boss ?? null, !!eng.data.arena || !!eng.data.picnic), ...missionCast(eng)];
     keepOnly(cast);
     await Promise.all(cast.map(loadImage));
     s.back = await makeBackdrop(eng.data.level);
@@ -47,7 +48,7 @@ export class Scene {
 
   /** Al salir del nivel se devuelve toda la memoria de los dibujos. */
   free() {
-    this.terrain.free(); clearSprites(); keepOnly([]);
+    this.terrain.free(); freeMission(); clearSprites(); keepOnly([]);
     for (const c of [this.back.tile, this.vignette, this.rays, this.dark?.c, this.inkArt?.spots, this.inkArt?.mask]) if (c) c.width = c.height = 0;
   }
 
@@ -70,7 +71,8 @@ export class Scene {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalAlpha = 1;
     drawBackdrop(g, this.back, w, h, eng.camX, eng.camY, scale);
-    if (this.rich) this.light(g, w, h, t);
+    const blind = eng.m?.kind === "oscuras" && eng.area === 0;
+    if (this.rich && !blind) this.light(g, w, h, t);
     this.particlesBehind(g, w, h, t);
 
     /* ----- mundo ----- */
@@ -95,7 +97,7 @@ export class Scene {
     if (data.picnic && seen(data.picnic.x - 130, 260)) drawPicnic(g, eng, t);
     if (data.arena && seen(data.goalX - 240, 260)) drawFamily(g, eng, data.goalX - 104, data.goalY, t);
     if (seen(data.goalX, 80)) drawGoal(g, data.goalX, data.goalY, t);
-    if (eng.friend && !eng.buddy && seen(data.goalX - 40)) drawWaiting(g, eng, data.goalX - 40, data.goalY, t);
+    if (eng.friend && !eng.buddy && eng.m?.kind !== "equipo" && seen(data.goalX - 40)) drawWaiting(g, eng, data.goalX - 40, data.goalY, t);
     for (const s of data.solids) if (s.kind === "block" && seen(s.x)) {
       if (s.friend) drawPeek(g, eng, s.x + 16, s.y, t);
       drawCrate(g, s.x, s.y, !!s.used, s.bumpT ?? 0, t);
@@ -111,6 +113,7 @@ export class Scene {
     if (data.arena) for (const d of eng.puddles) drawPuddle(g, d, t, data.arena.groundY);
     for (const z of eng.zaps) if (!back(z) && seen(z.x - z.size, z.size * 2)) drawZap(g, z, t, z.y);
     for (const s of eng.shots) if (s.kind === "trav") drawTravShot(g, s, t); else drawShot(g, s, t, th, data.arena?.groundY ?? 0);
+    drawMission(g, eng, t, seen);
     if (eng.buddy) drawBuddy(g, eng, eng.buddy, t);
     if (!inArms(eng)) { drawHero(g, eng, t); drawStatus(g, eng, t); }
     drawParticles(g, eng);
@@ -118,7 +121,8 @@ export class Scene {
 
     /* ----- delante de todo ----- */
     if (this.rich) this.foreground(g, w, h, t);
-    if (th.night || th.env !== "aire") this.night(g, w, h, scale);
+    if (!blind && (th.night || th.env !== "aire")) this.night(g, w, h, scale);
+    drawMissionFront(g, eng, w, h, scale, t);
     if (eng.mode !== "normal") speedLines(g, w, h, t, eng.mode === "dash");
     if (eng.zoneFlash > 0) { g.fillStyle = `rgba(255,255,255,${eng.zoneFlash ** 2 * 0.22})`; g.fillRect(0, 0, w, h); }
     if (eng.flash > 0) { g.fillStyle = `rgba(28,14,40,${Math.min(1, eng.flash)})`; g.fillRect(0, 0, w, h); }

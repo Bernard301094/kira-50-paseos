@@ -2,6 +2,7 @@
 // recorrido. Un nivel es una cadena de «piezas» (huecos, norias, ventiladores,
 // cintas…) elegidas al azar entre las que su dificultad permite.
 import { type BossKind, CHAPTERS, chapterOf, isBossLevel, placeOf, type Theme, themeOf } from "./themes";
+import { MISSION_PRIZE, MISSION_TILES, MISSIONS, type MissionKind } from "./misiones";
 import { cast } from "./traviesos";
 
 export const TILE = 32;
@@ -92,6 +93,12 @@ export interface LevelData {
   hazards: Hazard[]; pipes: Pipe[]; zones: Zone[]; springs: Spring[]; checkpoints: Checkpoint[];
   belts: Belt[]; fans: Fan[]; burrows: Burrow[]; areas: Area[]; arena: Arena | null; picnic: Picnic | null;
   startX: number; startY: number; goalX: number; goalY: number;
+  /** Misión del paseo, si tiene (misiones.ts). */
+  mission: MissionKind | null;
+  /** Cachorros perdidos: dónde están y el suelo que tienen debajo. */
+  pups: { x: number; y: number; gx: number; gy: number }[];
+  /** Relevos: la huella que hay que pisar y la verja que abre. */
+  relays: { plate: number; gate: number; y: number }[];
   /** Todos los huesitos que se pueden conseguir, incluidos premios y la sala secreta. */
   totalGems: number;
 }
@@ -118,8 +125,11 @@ export function generateLevel(level: number): LevelData {
   const chance = (p: number) => rng() < p;
   const clampTop = (v: number) => Math.max(8, Math.min(12, v));
   const boss = isBossLevel(level);
-  // De ~390 a ~790 tiles; los niveles con jefe son algo más cortos.
-  const targetTiles = Math.round((390 + level * 4) * (boss ? 0.62 : 1));
+  const mission = MISSIONS[level] ?? null;
+  // De ~390 a ~730 casillas, más una zona especial. No crece más: lo que cambia es lo que
+  // hay que hacer. Los de jefe y los de misión son más cortos.
+  const long = level <= 40 ? 390 + level * 4 : 550 + (level - 40) * 3;
+  const targetTiles = mission ? MISSION_TILES[mission] : Math.round(long * (boss ? 0.62 : 1));
 
   const solids: Solid[] = [];
   const platforms: Platform[] = [];
@@ -504,7 +514,7 @@ export function generateLevel(level: number): LevelData {
   ];
 
   /* ---------- zonas especiales ---------- */
-  const fractions = boss ? [0.5] : level >= 41 ? [0.22, 0.5, 0.78] : level >= 11 ? [0.3, 0.68] : [0.46];
+  const fractions = mission ? [] : [boss ? 0.5 : 0.36 + (level % 4) * 0.09]; // una por paseo, y no siempre en el mismo sitio
   let zoneIdx = 0;
   let zoneTiles = 0; // no cuentan para el largo del resto del recorrido
   const addCheckpoint = (x: number, y: number) => checkpoints.push({ x: x * TILE, y: y * TILE, active: false });
@@ -617,7 +627,11 @@ export function generateLevel(level: number): LevelData {
   ground(0, 12, top);
   gemLine(5, top - 1.6, 4);
   cursor = 12;
-  const available = pieces.filter((p) => p.min <= level);
+  // en la huida no caben las piezas en las que hay que esperar
+  const WAITS = ["ascensor", "noria", "intermitentes", "balsa", "cruce movil", "movil"];
+  const available = pieces.filter((p) => p.min <= level && !(mission === "huida" && WAITS.includes(p.name)));
+  const relays: LevelData["relays"] = [];
+  const pups: LevelData["pups"] = [];
   const recent: string[] = [];
   const burrowAt = targetTiles * (0.34 + rng() * 0.25);
   let burrow: { x: number; top: number } | null = null;
@@ -634,6 +648,23 @@ export function generateLevel(level: number): LevelData {
       pillar(cursor + 5, 1, top);
       burrow = { x: cursor + 5, top: top - 1 };
       cursor += 9;
+      continue;
+    }
+    if (mission === "equipo" && relays.length < 5 && walked >= targetTiles * (0.15 + relays.length * 0.17)) {
+      ground(cursor, 13, top);
+      relays.push({ plate: (cursor + 4) * TILE, gate: (cursor + 7.5) * TILE, y: top * TILE });
+      gemLine(cursor + 9.5, top - 1.6, 3);
+      cursor += 13;
+      lastCheck = cursor;
+      continue;
+    }
+    if (mission === "rescate" && pups.length < 5 && walked >= targetTiles * (0.08 + pups.length * 0.19)) {
+      // cada cachorro espera en lo alto de dos tablas
+      ground(cursor, 12, top);
+      plat(cursor + 3, top - 2.7, 2.4); plat(cursor + 6, top - 5.1, 2.6);
+      pick("gem", cursor + 4.2, top - 4); gemLine(cursor + 9.5, top - 1.6, 2);
+      pups.push({ x: (cursor + 7.3) * TILE, y: (top - 5.1) * TILE, gx: (cursor + 1.5) * TILE, gy: top * TILE });
+      cursor += 12;
       continue;
     }
     if (level % 10 === 5 && !picnic && walked >= targetTiles * 0.56) {
@@ -735,7 +766,7 @@ export function generateLevel(level: number): LevelData {
   /* ---------- sin sustos: se quitan peligros si el nivel se pasa de la cuenta ---------- */
   // La cuenta son peligros por cada 100 casillas, y el tope sube despacio con el nivel.
   const span = Math.max(1, (goalX / TILE - zoneTiles) / 100);
-  const limit = (4.4 + Math.sqrt(level) * 0.31) * span;
+  const limit = (4.4 + Math.sqrt(level) * 0.31) * span * (mission === "huida" ? 0.6 : mission === "oscuras" ? 0.8 : 1);
   const risks = () => [
     ...enemies.map((e) => ({ x: e.x, w: ["walker", "flyer", "roller", "jumper"].includes(e.type) ? 1 : 1.9, drop: () => enemies.splice(enemies.indexOf(e), 1) })),
     ...hazards.map((h) => ({ x: h.baseX, w: 1.5, drop: () => hazards.splice(hazards.indexOf(h), 1) })),
@@ -760,11 +791,13 @@ export function generateLevel(level: number): LevelData {
     zones.length * ZONE_PRIZE +
     solids.filter((s) => s.content === "gems").length * BLOCK_PRIZE +
     enemies.filter((e) => e.type !== "spiky").length +
+    (mission ? MISSION_PRIZE : 0) +
     (arena ? BOSS_PRIZE : 0);
 
   return {
     level, theme, widthPx, solids, platforms, enemies, pickups, spikes, hazards, pipes, zones, springs, checkpoints,
     belts, fans, burrows, areas, arena, picnic,
     startX: 2.2 * TILE, startY: 11 * TILE - 30, goalX, goalY, totalGems,
+    mission, pups, relays,
   };
 }

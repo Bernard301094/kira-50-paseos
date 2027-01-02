@@ -17,6 +17,8 @@ puede cambiar en la portada.
   tamaño, la vibración y si la pantalla se queda en horizontal.
 - **Con teclado:** flechas o `A` `D` para correr y espacio para saltar. Mantén
   pulsado el salto para llegar más alto.
+- **Misiones:** 35 paseos cambian de objetivo: atrapar a la rata, huir de un gigante,
+  rescatar cachorros, ir a oscuras, ganarle al reloj o turnarse entre Kira y Nina.
 - **Traviesos:** son 121 y cada uno tiene su propio ataque: nueve por capítulo y
   31 (el gato, la rana, el tiburón…) que se mezclan con ellos. Cada uno sale solo en
   los fondos donde encaja: los peces, en el agua; el pingüino, en la nieve.
@@ -86,6 +88,7 @@ Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
 | `src/audio.ts` | La salida de sonido y los dos volúmenes. |
 | `src/sfx.ts` | Los efectos de sonido. |
 | `src/traviesos.ts` | La tabla con los 121 traviesos y qué hace cada ataque. |
+| `src/misiones.ts` | Qué paseos tienen misión y cómo se juega cada una. |
 | `src/ataques.ts` | El motor que ejecuta esos ataques. |
 | `src/level.ts` | Genera cada nivel uniendo piezas (hueco, noria, ventilador…). |
 | `src/engine.ts` | Física, traviesos y jefes. No dibuja nada. |
@@ -103,6 +106,7 @@ bun run build       # vuelve a crear index.html
 bun run typecheck   # comprobación de tipos
 bun run idiomas     # comprueba que no falte ningún nivel por traducir
 bun run traviesos   # comprueba que todos atacan y que no hay dos ataques iguales
+bun run misiones    # comprueba que cada misión tiene todo lo que necesita
 bun run secretos    # entra y sale de las 100 madrigueras
 bun run bot 1 100   # el bot juega del nivel 1 al 100 (tarda unos minutos)
 ```
@@ -137,6 +141,18 @@ con el principio justo al compás (`--tiempos 3` si es un vals).
 | `musica-final` | Al completar el paseo 100 |
 | `musica-01-casa` | Capítulo 1, y los que todavía no tienen canción |
 | `musica-02-barrio` `03-naturaleza` `04-perritos` `05-fiesta` `06-mundo` `07-mar` `08-tiempo` `09-cuentos` `10-estrellas` | Su capítulo |
+
+### Cambiar o añadir una misión
+
+La lista `MISSIONS` de `src/misiones.ts` dice qué paseo tiene cuál:
+
+```ts
+3: "persecucion", 6: "rescate", 8: "huida",
+```
+
+Para poner una carrera contra el reloj en el paseo 29, añade `29: "reloj"`. No sirven los de
+jefe (10, 20…) ni los del picnic (5, 15…). Una huida necesita además su perseguidor en
+`CHASER`. En el mismo archivo, `CLOCK` ajusta los segundos y `MISSION_TILES` el largo.
 
 ### Cambiar un ataque
 

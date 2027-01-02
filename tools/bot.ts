@@ -16,7 +16,7 @@ function clone(e: Engine): Engine {
   const platforms = near(d.platforms);
   return {
     ...e, zonesDone: [...e.zonesDone], shots: e.shots.map((s) => ({ ...s })), boss: e.boss ? { ...e.boss } : null, puddles: e.puddles.map((d) => ({ ...d })), zaps: e.zaps.map((z) => ({ ...z })),
-    buddy: null, friendT: 0,
+    buddy: null, friendT: 0, m: e.m && { ...e.m, found: [...e.m.found], trail: [] },
     groundPlatform: e.groundPlatform ? platforms[d.platforms.indexOf(e.groundPlatform)]! : null,
     data: {
       ...d, platforms, enemies: near(d.enemies), hazards: near(d.hazards), springs: near(d.springs), pickups: near(d.pickups),
@@ -28,6 +28,8 @@ function clone(e: Engine): Engine {
 function score(e: Engine): number {
   let s = e.px + e.hearts * 260 - e.deaths * 300 + (e.mode === "normal" && e.onGround ? 12 : 0);
   if (e.won) s += 1e6;
+  // en las misiones cuenta más acercarse al objetivo que avanzar
+  if (e.m) s += e.m.got * 2600 + e.m.trips * 6000;
   const b = e.boss;
   if (b) {
     s += (b.maxHp - b.hp) * 2500 + (b.state === "gone" ? 4000 : 0);

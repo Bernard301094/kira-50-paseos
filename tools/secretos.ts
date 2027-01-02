@@ -16,11 +16,13 @@ for (let level = 1; level <= TOTAL_LEVELS; level++) {
   const sit = (i: number) => { const b = e.data.burrows[i]!; e.px = b.x - PW / 2; e.py = b.y - PH - 4; e.vx = 0; e.vy = 0; e.invuln = 99; run(1.4); };
   const fail = (why: string) => { bad++; console.log(`MAL nivel ${level}: ${why}`); };
   if (e.data.burrows.length !== 2) { fail("no tiene madriguera"); continue; }
+  if (e.m?.kind === "equipo") e.m.got = e.data.relays.filter((r) => r.gate < e.data.burrows[0]!.x).length; // como si hubiera llegado hasta ahí
   sit(0);
   if (e.area !== 1) fail("no entra en la sala secreta");
   sit(1);
   if (e.area !== 0) fail("no sale de la sala secreta");
   if (wins || e.won) fail("se da por terminado al salir de la madriguera");
+  if (e.m) e.m.got = e.m.need; // con la misión cumplida
   e.px = e.data.goalX + 20; e.py = e.data.goalY - PH; if (e.boss) e.boss.state = "gone"; run(0.2);
   if (wins !== 1) fail(`al llegar a la caseta termina ${wins} veces`);
 }

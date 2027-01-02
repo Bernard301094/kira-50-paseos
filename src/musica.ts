@@ -20,7 +20,7 @@ export const FINAL_SONG: Song = SONGS["musica-final"] ? "musica-final" : "musica
 /** Qué canción toca ahora mismo dentro de un nivel. */
 function songFor(eng: Engine, now: Song | null): Song {
   if (eng.fighting && eng.boss && eng.boss.state !== "gone") return "musica-jefe";
-  if (eng.mode !== "normal") return "musica-zona";
+  if (eng.mode !== "normal" || ((eng.m?.kind === "huida" || eng.m?.kind === "persecucion") && !eng.m.done)) return "musica-zona";
   const p = eng.data.picnic;
   // entra a 900 px y sale a 1150, para que no cambie sin parar en el borde
   if (p && eng.area === 0 && Math.abs(eng.px + PW / 2 - p.x) < (now === "musica-picnic" ? 1150 : 900)) return "musica-picnic";

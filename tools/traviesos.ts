@@ -18,7 +18,7 @@ for (let level = 1; level <= 100; level++) {
   const count = generateLevel(level).enemies.length;
   for (let i = 0; i < count; i++) {
     const eng = createEngine(level, false), d = eng.data, e = d.enemies[i]!;
-    d.enemies = [e]; d.hazards = []; d.pickups = []; d.spikes = []; d.arena = null; eng.boss = null; d.zones = []; d.checkpoints = []; d.picnic = null; d.platforms = []; d.burrows = [];
+    eng.m = null; d.enemies = [e]; d.hazards = []; d.pickups = []; d.spikes = []; d.arena = null; eng.boss = null; d.zones = []; d.checkpoints = []; d.picnic = null; d.platforms = []; d.burrows = [];
     const key = e.who ?? `${String(chapterOf(level) + 1).padStart(2, "0")}-${e.type}`, r = seen.get(key) ?? { n: 0, starts: 0, hits: 0, slow: 0 };
     seen.set(key, r); r.n++;
     const a = attackOf(level, e), side = e.maxX - e.x > e.x - e.minX ? 1 : -1;

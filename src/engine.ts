@@ -4,6 +4,7 @@ import {
   type Burrow, BLOCK_PRIZE, BOSS_PRIZE, type Enemy, generateLevel, type Hazard, type LevelData, type Pickup,
   type Platform, type PowerKind, type Solid, TILE, WORLD_H, ZONE_PRIZE, type ZoneKind, zoneSpeed,
 } from "./level";
+import { type Mission, missionAtGoal, missionBack, missionCheck, missionGem, missionLimits, startMission, updateMission } from "./misiones";
 import { tr, type Txt } from "./i18n";
 import { attackOf, flyShot, grown, hidden, strike, updateEnemy, updateZaps, type Zap } from "./ataques";
 import type { BossKind } from "./themes";
@@ -86,6 +87,8 @@ export interface Engine {
   time: number; invuln: number; area: number; burrowT: number;
   respawnX: number; respawnY: number;
   shots: Shot[]; boss: Boss | null; fighting: boolean;
+  /** La misión del paseo, si tiene. */
+  m: Mission | null;
   puddles: Puddle[];
   /** Chorros, nubes y charcos de los traviesos. */
   zaps: Zap[];
@@ -154,13 +157,13 @@ function makeBoss(data: LevelData): Boss | null {
 
 export function createEngine(level: number, fx = true, hero: Hero = "kira", friend = false): Engine {
   const data = generateLevel(level);
-  if (friend) hideFriend(data);
+  if (friend && data.mission !== "equipo") hideFriend(data); // en los relevos ya van las dos
   return {
     data, px: data.startX, py: data.startY, vx: 0, vy: 0, face: 1, onGround: false, groundPlatform: null,
     coyote: 0, jumpBuffer: 0, jumpsUsed: 0, strokeT: 0, wingsT: 0, shieldT: 0, magnetT: 0, speedT: 0,
     mode: "normal", zonesDone: [], hearts: 3, gems: 0, starsGot: 0, golden: false, deaths: 0,
     time: 0, invuln: 0, area: 0, burrowT: 0, respawnX: data.startX, respawnY: data.startY,
-    shots: [], boss: makeBoss(data), fighting: false, puddles: [], zaps: [], slowT: 0, stickT: 0, dizzyT: 0, iceT: 0, softT: 0, saidT: 0, inkT: 0, warpT: 0, warp: 1, won: false, seed: level * 31 + 7, fx,
+    shots: [], m: startMission(data), boss: makeBoss(data), fighting: false, puddles: [], zaps: [], slowT: 0, stickT: 0, dizzyT: 0, iceT: 0, softT: 0, saidT: 0, inkT: 0, warpT: 0, warp: 1, won: false, seed: level * 31 + 7, fx,
     hero, friend, rescued: false, friendT: 0, buddy: null, hugT: 0, hugged: false,
     camX: 0, camY: 0, zoom: 1, shake: 0, runT: 0, squash: 0, skid: 0, dustT: 0, sparkleT: 0, zoneFlash: 0,
     fallVy: 0, hurtT: 0, flash: 0, particles: [], floats: [], gemCombo: 0, comboT: 0, slow: 0,
@@ -186,6 +189,7 @@ export function revive(eng: Engine) {
   eng.fighting = false;
   clearPowers(eng);
   respawn(eng);
+  missionBack(eng, true);
 }
 /** Al terminar o repetir la pelea no queda nada de los poderes. */
 function clearPowers(eng: Engine) {
@@ -398,7 +402,8 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   if (eng.groundPlatform) { eng.px += eng.groundPlatform.dx; eng.py += eng.groundPlatform.dy; }
 
   /* ----- movimiento horizontal ----- */
-  const run = RUN_SPEED * trait.run * (eng.speedT > 0 ? 1.4 : 1) * (swim ? 0.86 : 1) * (eng.slowT > 0 ? 0.52 : 1);
+  const team = eng.m?.kind === "equipo"; // en los relevos se exagera lo que mejor hace cada una
+  const run = RUN_SPEED * trait.run * (team && eng.hero === "kira" ? 1.14 : 1) * (eng.speedT > 0 ? 1.4 : 1) * (swim ? 0.86 : 1) * (eng.slowT > 0 ? 0.52 : 1);
   if (mode === "flappy" || mode === "jet") { eng.vx = zoneSpeed(mode, data.level); eng.face = 1; }
   else if (mode === "dash") { eng.vx = zoneSpeed(mode, data.level); eng.face = 1; }
   else {
@@ -442,7 +447,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       } else if (swim && eng.strokeT <= 0) {
         eng.vy = -385; eng.jumpBuffer = 0; eng.strokeT = 0.24; eng.squash = -0.16; sfx.swim();
         for (let i = 0; i < 4; i++) bubble(eng, eng.px + PW / 2, eng.py + PH);
-      } else if (!swim && eng.wingsT > 0 && eng.jumpsUsed < 2) {
+      } else if (!swim && (eng.wingsT > 0 || (team && eng.hero === "nina")) && eng.jumpsUsed < 2) {
         eng.vy = -JUMP_VEL * 0.88 * jumpK; eng.jumpBuffer = 0; eng.jumpsUsed = 2; sfx.doubleJump();
         for (let i = 0; i < 5; i++) feather(eng);
       }
@@ -471,6 +476,9 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     if (eng.fighting) minX = arena.x1;
     maxX = arena.x2 - PW;
   }
+
+  const [shutL, shutR] = missionLimits(eng);
+  minX = Math.max(minX, shutL); maxX = Math.min(maxX, shutR);
 
   /* ----- choque en X ----- */
   const near: Solid[] = [];
@@ -674,11 +682,13 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   }
 
   updateBuddy(eng, dt, sfx);
+  if (updateMission(eng, dt, sfx, ev)) return true;
 
   /* ----- bebederos ----- */
   for (const c of data.checkpoints) {
     if (c.active || Math.abs(pcx - c.x) > 30 || Math.abs(eng.py + PH - c.y) > 120) continue;
     c.active = true;
+    missionCheck(eng);
     eng.respawnX = c.x - PW / 2;
     eng.respawnY = c.y - PH;
     sfx.checkpoint();
@@ -710,7 +720,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   }
 
   /* ----- meta ----- */
-  if (!eng.won && eng.area === 0 && eng.px + PW / 2 > data.goalX + 8 && eng.px < data.widthPx && eng.py + PH > data.goalY - 150) {
+  if (!eng.won && eng.area === 0 && eng.px + PW / 2 > data.goalX + 8 && eng.px < data.widthPx && eng.py + PH > data.goalY - 150 && missionAtGoal(eng, sfx)) {
     eng.won = true;
     sfx.win();
     confetti(eng, data.goalX + 22, data.goalY - 66, 90);
@@ -750,6 +760,7 @@ function respawn(eng: Engine) {
   // al caer durante la pelea se vuelve a la arena, no fuera de ella
   if (eng.fighting && eng.data.arena && eng.boss?.state !== "gone") eng.px = eng.data.arena.x1 + 60;
   regroup(eng);
+  missionBack(eng);
 }
 
 /** Devuelve true si la partida terminó. */
@@ -789,7 +800,7 @@ function bumpBlock(eng: Engine, b: Solid, sfx: Sounds) {
   const y = b.y - 12;
   if (b.friend) { b.friend = false; callFriend(eng, sfx, FRIEND_TIME); say(eng, x, y - 40, tr("¡{name} viene a ayudar!", { name: HERO_NAME[otherHero(eng.hero)] }), "#ffd1e0"); }
   if (b.content === "gems") {
-    eng.gems += BLOCK_PRIZE;
+    eng.gems += BLOCK_PRIZE; missionGem(eng, BLOCK_PRIZE);
     say(eng, x, y - 14, tr("+{n} huesitos", { n: BLOCK_PRIZE }), "#fff3d6"); burst(eng, x, y, "#fff3d6", 14, 170); sfx.gem(6);
   } else if (b.content === "heart") addHeart(eng, x, y, sfx);
   else applyPower(eng, b.content ?? "wings", x, y, sfx);
@@ -800,7 +811,7 @@ function addHeart(eng: Engine, x: number, y: number, sfx: Sounds) {
 }
 function collect(eng: Engine, p: Pickup, sfx: Sounds) {
   if (p.kind === "gem") {
-    eng.gems += 1; eng.gemCombo += 1; eng.comboT = 1.1;
+    eng.gems += 1; missionGem(eng); eng.gemCombo += 1; eng.comboT = 1.1;
     sfx.gem(eng.gemCombo); burst(eng, p.x, p.y, "#fff3d6", 5, 105); ring(eng, p.x, p.y, "#ffd166", 7);
   } else if (p.kind === "star") {
     eng.starsGot += 1;

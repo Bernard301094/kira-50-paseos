@@ -20,7 +20,8 @@
     "bot": "bun tools/bot.ts",
     "secretos": "bun tools/secretos.ts",
     "idiomas": "bun tools/idiomas.ts",
-    "traviesos": "bun tools/traviesos.ts"
+    "traviesos": "bun tools/traviesos.ts",
+    "misiones": "bun tools/misiones.ts"
   },
   "type": "module",
   "version": "2.0.0"

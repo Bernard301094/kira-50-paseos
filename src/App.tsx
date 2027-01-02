@@ -9,6 +9,7 @@ import { getLang, type Lang, LANG_TAG, LANGS, setLang, tr, trName, type Txt } fr
 import { buzz, type Controls, GFX, goFull, isTouch, keepAwake, loadControls, saveControls } from "./phone";
 import { clearProgress, guessLang, loadHero, loadLang, loadMuted, loadProgress, ninaFree, ninaPlays, saveHero, type Progress, saveLang, saveMark, saveMuted, unlockedLevel } from "./progress";
 import { chapterSong, COVER_SONG, FINAL_SONG, Music } from "./musica";
+import { MISSION_HELP, MISSION_NAME, type MissionKind, MISSIONS, missionStatus } from "./misiones";
 import { Sfx } from "./sfx";
 import { TouchPad } from "./TouchPad";
 import { BOSS_NAMES, CHAPTERS, chapterOf, isBossLevel, levelName, themeOf, TOTAL_LEVELS } from "./themes";
@@ -17,12 +18,12 @@ type Screen = "lang" | "menu" | "map" | "game";
 type Overlay = "none" | "loading" | "pause" | "complete" | "gameover";
 interface Hud {
   hearts: number; gems: number; total: number; stars: number; sec: number; mode: Mode;
-  wings: number; shield: number; magnet: number; speed: number; friend: number; bossHp: number; bossMax: number; swim: boolean; pct: number;
+  wings: number; shield: number; magnet: number; speed: number; friend: number; bossHp: number; bossMax: number; swim: boolean; pct: number; mission: string; alert: boolean; hero: Hero;
 }
-interface Result { stars: number; gems: number; total: number; big: number; timeMs: number; golden: boolean; record: boolean; rescued: boolean }
+interface Result { stars: number; gems: number; total: number; big: number; timeMs: number; golden: boolean; record: boolean; rescued: boolean; clean: boolean }
 
 const GEM_GOAL = 0.5;
-const HUD0: Hud = { hearts: 3, gems: 0, total: 0, stars: 0, sec: 0, mode: "normal", wings: 0, shield: 0, magnet: 0, speed: 0, friend: 0, bossHp: 0, bossMax: 0, swim: false, pct: 0 };
+const HUD0: Hud = { hearts: 3, gems: 0, total: 0, stars: 0, sec: 0, mode: "normal", wings: 0, shield: 0, magnet: 0, speed: 0, friend: 0, bossHp: 0, bossMax: 0, swim: false, pct: 0, mission: "", alert: false, hero: "kira" };
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 const chapterImage = (c: number) => imageUrl(backdropName(themeOf([1, 12, 22, 33, 41, 60, 62, 72, 81, 92][c] ?? 1)));
 const bossName = (l: number) => trName(BOSS_NAMES[CHAPTERS[chapterOf(l)]!.boss]);
@@ -169,6 +170,7 @@ function Help({ onClose }: { onClose: () => void }) {
     ["Traviesos", "Son 121 y cada uno ataca a su manera. Cáeles encima, menos a los de pinchos. El «!» avisa: blanco, solo molesta; amarillo, quita un corazón; «!!» rojo, quita dos."],
     ["Plataformas", "Las del carril se mueven. Las de la flecha arrancan al subirte. Las agrietadas se desploman: no te pares en ellas."],
     ["Estrellas", "Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes."],
+    ["Misiones", "Uno de cada tres paseos cambia de objetivo: perseguir, huir, rescatar, ir a oscuras, ganarle al reloj o turnarse con Nina. En el mapa llevan un dibujo."],
     ["Hueso de oro", "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar."],
     ["Jefes", "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo, y desde el sexto tienen un poder propio."],
     ["Picnic", "En los paseos 5, 15, 25… Bernard y Thays las esperan en una manta. Kira corre con Bernard y Nina con Thays: un abrazo llena los corazones y da un poder."],
@@ -280,6 +282,7 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
                       style={{ left: `${x}%`, top: `${y}%` }}>
                       <span className="leading-none">{l}</span>
                       {m && <span className="absolute -bottom-2.5 flex" aria-hidden>{[1, 2, 3].map((s) => <StarIcon key={s} on={s <= m.stars} size={15} />)}</span>}
+                      {MISSIONS[l] && <span className={`absolute -left-3.5 -top-3 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--tinta)] bg-white ${shut ? "opacity-60" : ""}`}><MissionIcon kind={MISSIONS[l]!} size={22} /></span>}
                       {m?.golden && <BoneIcon className="absolute -right-3 -top-2 h-6 w-6" gold />}
                     </button>
                   );
@@ -303,7 +306,7 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-black leading-tight">{pick}. {trName(th.name)}</p>
             <p className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--tinta-suave)]">
-              {isBossLevel(pick) ? tr("Jefe: {name}. ", { name: bossName(pick) }) : ""}{trName(th.tagline)}{mark?.timeMs != null ? tr(". Mejor tiempo {t}", { t: fmt(mark.timeMs) }) : ""}
+              {isBossLevel(pick) ? tr("Jefe: {name}. ", { name: bossName(pick) }) : ""}{MISSIONS[pick] ? <><b className="text-[var(--tinta)]">{tr("Misión: {name}", { name: tr(MISSION_NAME[MISSIONS[pick]!]) })}</b>{MISSION_NAME[MISSIONS[pick]!].endsWith("!") ? " " : ". "}{tr(MISSION_HELP[MISSIONS[pick]!]).slice(0, -1)}</> : trName(th.tagline)}{mark?.timeMs != null ? tr(". Mejor tiempo {t}", { t: fmt(mark.timeMs) }) : ""}
             </p>
           </div>
           <button type="button" onClick={() => onPlay(pick)} className="boton mb-1 min-h-[52px] shrink-0 rounded-[18px] bg-[var(--sol)] px-7 text-xl font-black">{tr("Jugar")}</button>
@@ -320,7 +323,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
   onNext: () => void; onRetry: () => void; onExit: (s: Screen) => void;
 }) {
   const [overlay, setOverlay] = useState<Overlay>("loading");
-  const [hud, setHud] = useState<Hud>(HUD0);
+  const [hud, setHud] = useState<Hud>({ ...HUD0, hero });
   const [intro, setIntro] = useState(true);
   const [result, setResult] = useState<Result | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -332,6 +335,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
   const done = useRef(onDone);
   done.current = onDone;
   const theme = themeOf(level);
+  const mission = MISSIONS[level];
   const wasPlayable = useRef(playable); // antes de completar este nivel
 
   const [setup, setSetup] = useState(false);
@@ -431,7 +435,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
     const win = () => {
       const stars = 1 + (eng.gems >= eng.data.totalGems * GEM_GOAL ? 1 : 0) + (eng.starsGot >= 3 ? 1 : 0);
       const timeMs = Math.round(eng.time * 1000);
-      const r: Result = { stars, gems: eng.gems, total: eng.data.totalGems, big: eng.starsGot, timeMs, golden: eng.golden, rescued: eng.rescued, record: best != null && timeMs < best };
+      const r: Result = { stars, gems: eng.gems, total: eng.data.totalGems, big: eng.starsGot, timeMs, golden: eng.golden, rescued: eng.rescued, clean: !!eng.m?.clean, record: best != null && timeMs < best };
       done.current(r);
       setTimeout(() => { if (!stop) { setResult(r); setOverlay("complete"); } }, 1100);
     };
@@ -463,7 +467,9 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
         feel = { hearts: eng.hearts, hurt: eng.hurtT, boss: eng.boss?.hp ?? 0 };
         const b = eng.fighting && eng.boss?.state !== "gone" ? eng.boss : null;
         const z = eng.mode !== "normal" ? eng.data.zones.find((k) => eng.px + 11 >= k.x1 && eng.px + 11 < k.x2) : undefined;
+        const [mission, alert] = missionStatus(eng);
         const n: Hud = {
+          mission, alert, hero: eng.hero,
           hearts: eng.hearts, gems: eng.gems, total: eng.data.totalGems, stars: eng.starsGot, sec: eng.won ? endSec : (endSec = Math.floor(eng.time)), mode: eng.mode,
           wings: Math.ceil(eng.wingsT), shield: Math.ceil(eng.shieldT), magnet: Math.ceil(eng.magnetT), speed: Math.ceil(eng.speedT), friend: Math.ceil(eng.friendT),
           bossHp: b?.hp ?? 0, bossMax: b?.maxHp ?? 0, swim: eng.data.theme.env === "agua" && eng.mode === "normal",
@@ -485,8 +491,8 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       scene = s;
       last = performance.now();
       setOverlay("none");
-      music.prepare([...(eng.data.zones.length ? ["musica-zona"] : []), ...(eng.data.arena ? ["musica-jefe"] : eng.data.picnic ? ["musica-picnic"] : [])]);
-      t1 = window.setTimeout(() => setIntro(false), 2600);
+      music.prepare([...(eng.data.zones.length || mission === "huida" || mission === "persecucion" ? ["musica-zona"] : []), ...(eng.data.arena ? ["musica-jefe"] : eng.data.picnic ? ["musica-picnic"] : [])]);
+      t1 = window.setTimeout(() => setIntro(false), mission ? 4200 : 2600);
     })();
     (window as unknown as { __kira?: unknown }).__kira = { eng, music, sfx, inputNow: () => input.current };
     return () => { stop = true; scene?.free(); cv.width = cv.height = 0; wakeRef.current = null; cancelAnimationFrame(raf); clearTimeout(t1); ro.disconnect(); };
@@ -494,8 +500,8 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
 
   const resume = () => { void goFull(controls.wide); input.current = NO_INPUT(); setOverlay("none"); };
   const auto = hud.mode !== "normal";
-  const name = HERO_NAME[hero];
-  const powers = ([[HERO_NAME[otherHero(hero)], hud.friend, "#ffc4d8"], [tr("Alas"), hud.wings, "#cfefff"], [tr("Escudo"), hud.shield, "#c9f5c4"], [tr("Imán"), hud.magnet, "#ffd3cf"], [tr("Turbo"), hud.speed, "#ffe9a0"]] as const).filter((p) => p[1] > 0);
+  const name = HERO_NAME[hud.hero];
+  const powers = ([[HERO_NAME[otherHero(hud.hero)], hud.friend, "#ffc4d8"], [tr("Alas"), hud.wings, "#cfefff"], [tr("Escudo"), hud.shield, "#c9f5c4"], [tr("Imán"), hud.magnet, "#ffd3cf"], [tr("Turbo"), hud.speed, "#ffe9a0"]] as const).filter((p) => p[1] > 0);
 
   return (
     <div className="fixed inset-0 select-none overflow-hidden bg-[#1b2c3c]">
@@ -514,6 +520,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
                 <span className="flex items-center gap-1 text-[17px] font-extrabold tabular-nums" aria-label={tr("{n} de {m} huesitos", { n: hud.gems, m: hud.total })}><BoneIcon className="h-5 w-5" />{hud.gems}<span className="text-sm text-white/70">/{hud.total}</span></span>
                 <span className="flex" role="img" aria-label={tr("{n} de 3 estrellas grandes", { n: hud.stars })}>{[1, 2, 3].map((i) => <StarIcon key={i} on={i <= hud.stars} size={19} />)}</span>
               </div>
+              {hud.mission && mission && <div className={`flex items-center gap-1.5 rounded-2xl border-[3px] border-[var(--tinta)] py-0.5 pl-1.5 pr-3 text-[17px] font-black tabular-nums ${hud.alert ? "animate-pulse bg-[#ff6a55] text-white" : "bg-[var(--sol)]"}`}><MissionIcon kind={mission} size={26} />{hud.mission}</div>}
               {powers.length > 0 && <div className="flex gap-1.5">{powers.map(([n, s, c]) => <span key={n} className="rounded-xl px-2.5 py-0.5 text-sm font-extrabold tabular-nums" style={{ background: c }}>{n} {s}</span>)}</div>}
             </div>
             <div className="pointer-events-auto mt-2 flex items-center gap-2">
@@ -534,8 +541,8 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
           )}
           {intro && hud.bossMax === 0 && (
             <div className="anim-intro pointer-events-none absolute inset-x-0 top-[24%] px-6 text-center">
-              <p className="titulo text-4xl font-black leading-none">{trName(theme.name)}</p>
-              <p className="mx-auto mt-2 inline-block rounded-xl bg-[var(--tinta)]/75 px-3 py-1 text-[15px] font-bold text-white">{trName(theme.tagline)}</p>
+              <p className="titulo text-4xl font-black leading-none">{mission ? tr(MISSION_NAME[mission]) : trName(theme.name)}</p>
+              <p className="mx-auto mt-2 inline-block max-w-xl rounded-xl bg-[var(--tinta)]/75 px-3 py-1 text-[15px] font-bold text-white">{mission ? tr(MISSION_HELP[mission]) : trName(theme.tagline)}</p>
             </div>
           )}
           {auto && (
@@ -557,6 +564,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       {overlay === "loading" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-cover bg-center" style={{ backgroundImage: `url(${imageUrl(backdropName(theme))})` }}>
           <p className="titulo px-6 text-center text-4xl font-black leading-none">{level}. {trName(theme.name)}</p>
+          {mission && <p className="flex items-center gap-2 rounded-2xl border-[3px] border-[var(--tinta)] bg-[var(--sol)] px-3 py-1 text-xl font-black"><MissionIcon kind={mission} size={32} />{tr("Misión: {name}", { name: tr(MISSION_NAME[mission]) })}</p>}
           <p className="rounded-xl bg-[var(--tinta)]/80 px-3 py-1 text-base font-bold text-white">{tr("Preparando el paseo")}</p>
         </div>
       )}
@@ -595,6 +603,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
           <ul className="grid gap-x-4 gap-y-1.5 text-[17px] font-bold landscape:grid-cols-2 landscape:text-[15px]">
             <Row ok={result.gems >= result.total * GEM_GOAL}>{tr("{n} de {m} huesitos", { n: result.gems, m: result.total })}{result.gems < result.total * GEM_GOAL && tr(", faltan {n}", { n: Math.ceil(result.total * GEM_GOAL) - result.gems })}</Row>
             <Row ok={result.big >= 3}>{tr("{n} de 3 estrellas grandes", { n: result.big })}</Row>
+            {mission && <li className="flex items-center gap-2"><MissionIcon kind={mission} size={26} /><span>{tr(result.clean ? "Misión cumplida sin tropiezos" : "Misión cumplida")}</span></li>}
             <Row ok={result.golden} gold>{tr(result.golden ? "Hueso de oro encontrado" : "Falta el hueso de oro")}</Row>
             <li className="text-center text-[var(--tinta-suave)] landscape:text-left">{tr("Tiempo {t}", { t: fmt(result.timeMs) })}{result.record && tr(", ¡tu mejor marca!")}</li>
           </ul>
@@ -637,6 +646,21 @@ function HeartIcon({ on }: { on: boolean }) {
 }
 function BoneIcon({ className = "", gold }: { className?: string; gold?: boolean }) {
   return <svg viewBox="-18 -18 36 36" className={className} aria-hidden><path transform="rotate(-42)" d="M-7 -3 C-8 -8 -15 -8 -15 -3 C-15 -1.4 -14 -.6 -13 0 C-14 .6 -15 1.4 -15 3 C-15 8 -8 8 -7 3 L7 3 C8 8 15 8 15 3 C15 1.4 14 .6 13 0 C14 -.6 15 -1.4 15 -3 C15 -8 8 -8 7 -3 Z" fill={gold ? "#ffc83d" : "#fff6e0"} stroke={INK} strokeWidth="2.4" strokeLinejoin="round" /></svg>;
+}
+/** Un dibujo por misión: rata, pisadas grandes, cachorro, farol, reloj y dos huellas. */
+function MissionIcon({ kind, size }: { kind: MissionKind; size: number }) {
+  const s = { stroke: INK, strokeWidth: 1.7, strokeLinejoin: "round", strokeLinecap: "round" } as const;
+  const paw = (x: number, y: number, k: number, c: string) => <g transform={`translate(${x} ${y}) scale(${k})`} fill={c} {...s}><ellipse cx="0" cy="3" rx="5" ry="4" /><circle cx="-5" cy="-2" r="2" /><circle cx="-1.8" cy="-4.6" r="2" /><circle cx="1.8" cy="-4.6" r="2" /><circle cx="5" cy="-2" r="2" /></g>;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0">
+      {kind === "persecucion" && <><path d="M3 17c-1.500-3 0-5 2-5" fill="none" {...s} /><path d="M5 18c-1-6 4-10 10-8l5 5c.8 1.500-.5 3-2 3z" fill="#b9a79a" {...s} /><circle cx="13" cy="8.500" r="3" fill="#f0a8b0" {...s} /><circle cx="16.500" cy="13.500" r="1.100" fill={INK} /></>}
+      {kind === "huida" && <><path d="M12 2l2.600 4.400 5-.8-1.300 4.900 4 3.200-4.800 1.700-.4 5.100-4.300-2.800-4.600 2.400.3-5.100-4.500-2.300 4.300-2.800-.8-5z" fill="#ff6a55" {...s} /><path d="M12 7.500v5" stroke="#fff" strokeWidth="2.600" strokeLinecap="round" /><circle cx="12" cy="16" r="1.500" fill="#fff" /></>}
+      {kind === "rescate" && <><path d="M7 7C3 6 2 12 4 15c2 0 3-2 3.500-4z" fill="#8a5a38" {...s} /><path d="M17 7c4-1 5 5 3 8-2 0-3-2-3.500-4z" fill="#8a5a38" {...s} /><ellipse cx="12" cy="12.500" rx="6.500" ry="7" fill="#f6d8a0" {...s} /><circle cx="9.500" cy="11" r="1.200" fill={INK} /><circle cx="14.500" cy="11" r="1.200" fill={INK} /><ellipse cx="12" cy="14.600" rx="1.800" ry="1.300" fill={INK} /></>}
+      {kind === "oscuras" && <><path d="M9 4.500a3 3 0 016 0" fill="none" {...s} /><path d="M7 7h10l-1 12H8z" fill="#3a3058" {...s} /><path d="M12 9.500c2.500 2.500 2.500 6-0 6.500-2.500-.5-2.500-3.500 0-6.500z" fill="#ffd34d" {...s} /><path d="M6.500 20h11" {...s} /></>}
+      {kind === "reloj" && <><path d="M12 2.500v2M9.500 2.500h5" {...s} /><circle cx="12" cy="13.500" r="8" fill="#fff" {...s} /><path d="M12 9v4.500l3 2" fill="none" {...s} /></>}
+      {kind === "equipo" && <>{paw(8, 14, 0.95, "#ffb04a")}{paw(16.500, 9, 0.95, "#ff8fab")}</>}
+    </svg>
+  );
 }
 function Arrow() {
   return <svg width={24} height={24} viewBox="0 0 24 24" aria-hidden><path d="M15 4.5L6.5 12l8.5 7.5" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
