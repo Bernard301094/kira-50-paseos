@@ -455,11 +455,10 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
       )}
       {setup && <Setup value={controls} onChange={onControls} onClose={() => setSetup(false)} />}
       {overlay === "gameover" && (
-        <Card title="Kira necesita un descanso" note="Puedes seguir desde el último bebedero, con los huesitos que llevas.">
-          <img src={imageUrl("kira-duerme")} alt="" className="mx-auto h-20" />
+        <Card tight title="Kira necesita un descanso" note="Puedes seguir desde el último bebedero, con los huesitos que llevas.">
+          <img src={imageUrl("kira-duerme")} alt="" className="mx-auto h-20 landscape:h-16" />
           <Btn main onClick={() => { revive(engRef.current!); resume(); }}>Seguir desde el bebedero</Btn>
-          <Btn onClick={onRetry}>Empezar el nivel de nuevo</Btn>
-          <Btn onClick={() => onExit("map")}>Ir al mapa</Btn>
+          <div className="grid gap-3 landscape:grid-cols-2"><Btn onClick={onRetry}>Empezar el nivel de nuevo</Btn><Btn onClick={() => onExit("map")}>Ir al mapa</Btn></div>
         </Card>
       )}
       {overlay === "complete" && result && (
