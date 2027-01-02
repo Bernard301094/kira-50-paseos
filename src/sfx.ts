@@ -33,6 +33,7 @@ export class Sfx implements Sounds {
   }
   jump() { this.tone(320, 0.16, "square", 0.045, 640); }
   doubleJump() { this.tone(520, 0.16, "square", 0.045, 920); }
+  bark() { for (const d of [0, 0.13]) { this.tone(430, 0.09, "sawtooth", 0.07, 190, d); this.tone(860, 0.06, "square", 0.025, 380, d); } }
   swim() { this.tone(260, 0.2, "sine", 0.1, 480); }
   gem(combo: number) { this.tone(880 + Math.min(combo, 12) * 45, 0.12, "sine", 0.09); }
   star() { this.tune([784, 988, 1175, 1568], 0.18, 0.07, 0.11); }

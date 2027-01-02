@@ -1,4 +1,5 @@
 // Progreso guardado en este navegador (localStorage).
+import { type Hero, PLAY_NINA_LEVEL, RESCUE_LEVEL } from "./engine";
 import { TOTAL_LEVELS } from "./themes";
 
 export interface Mark { stars: number; timeMs: number | null; golden: boolean }
@@ -49,3 +50,10 @@ export function clearProgress() { write(KEY, "{}"); }
 export const unlockedLevel = (p: Progress) => Math.min(TOTAL_LEVELS, Math.max(0, ...Object.keys(p).map(Number)) + 1);
 export const loadMuted = () => read(MUTE) === "1";
 export const saveMuted = (m: boolean) => write(MUTE, m ? "1" : "0");
+
+/* ----- Nina ----- */
+export const ninaFree = (p: Progress) => !!p[RESCUE_LEVEL];
+export const ninaPlays = (p: Progress) => !!p[PLAY_NINA_LEVEL];
+const HERO_KEY = "kira-protagonista";
+export const loadHero = (p: Progress): Hero => (ninaPlays(p) && read(HERO_KEY) === "nina" ? "nina" : "kira");
+export const saveHero = (h: Hero) => write(HERO_KEY, h);

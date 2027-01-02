@@ -3,9 +3,9 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import { imageUrl } from "./art/images";
 import { backdropName } from "./art/backdrop";
 import { baseScale, Scene } from "./art/scene";
-import { createEngine, type Engine, type Mode, revive, updateEngine } from "./engine";
+import { createEngine, type Engine, FAVORITE, type Hero, HERO_NAME, type Mode, otherHero, PLAY_NINA_LEVEL, revive, updateEngine } from "./engine";
 import { buzz, type Controls, goFull, isTouch, keepAwake, loadControls, saveControls } from "./phone";
-import { clearProgress, loadMuted, loadProgress, type Progress, saveMark, saveMuted, unlockedLevel } from "./progress";
+import { clearProgress, loadHero, loadMuted, loadProgress, ninaFree, ninaPlays, saveHero, type Progress, saveMark, saveMuted, unlockedLevel } from "./progress";
 import { Sfx } from "./sfx";
 import { TouchPad } from "./TouchPad";
 import { BOSS_NAMES, CHAPTERS, chapterOf, isBossLevel, levelName, themeOf, TOTAL_LEVELS } from "./themes";
@@ -14,12 +14,12 @@ type Screen = "menu" | "map" | "game";
 type Overlay = "none" | "loading" | "pause" | "complete" | "gameover";
 interface Hud {
   hearts: number; gems: number; total: number; stars: number; sec: number; mode: Mode;
-  wings: number; shield: number; magnet: number; speed: number; bossHp: number; bossMax: number; swim: boolean; pct: number;
+  wings: number; shield: number; magnet: number; speed: number; friend: number; bossHp: number; bossMax: number; swim: boolean; pct: number;
 }
-interface Result { stars: number; gems: number; total: number; big: number; timeMs: number; golden: boolean; record: boolean }
+interface Result { stars: number; gems: number; total: number; big: number; timeMs: number; golden: boolean; record: boolean; rescued: boolean }
 
 const GEM_GOAL = 0.5;
-const HUD0: Hud = { hearts: 3, gems: 0, total: 0, stars: 0, sec: 0, mode: "normal", wings: 0, shield: 0, magnet: 0, speed: 0, bossHp: 0, bossMax: 0, swim: false, pct: 0 };
+const HUD0: Hud = { hearts: 3, gems: 0, total: 0, stars: 0, sec: 0, mode: "normal", wings: 0, shield: 0, magnet: 0, speed: 0, friend: 0, bossHp: 0, bossMax: 0, swim: false, pct: 0 };
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 const chapterImage = (c: number) => imageUrl(backdropName(themeOf([1, 12, 22, 33, 41, 60, 62, 72, 81, 92][c] ?? 1)));
 const NO_INPUT = () => ({ left: false, right: false, jump: false, jumpQueued: false });
@@ -35,6 +35,8 @@ export function App() {
   sfx.current.muted = muted;
   useEffect(() => { saveMuted(muted); }, [muted]);
 
+  const [hero, setHero] = useState<Hero>(() => loadHero(progress));
+  const pickHero = useCallback((h: Hero) => { setHero(h); saveHero(h); }, []);
   const [controls, setControls] = useState<Controls>(loadControls);
   const wide = useRef(controls.wide);
   const changeControls = useCallback((c: Controls) => {
@@ -59,29 +61,45 @@ export function App() {
 
   if (screen === "game") {
     return (
-      <Game key={run} backRef={backRef} level={level} controls={controls} onControls={changeControls} sfx={sfx.current} muted={muted} onMute={toggleMute} best={progress[level]?.timeMs ?? null}
+      <Game key={run} hero={hero} friend={ninaFree(progress)} playable={ninaPlays(progress)} backRef={backRef} level={level} controls={controls} onControls={changeControls} sfx={sfx.current} muted={muted} onMute={toggleMute} best={progress[level]?.timeMs ?? null}
         onDone={(r) => setProgress((p) => saveMark(p, level, { stars: r.stars, timeMs: r.timeMs, golden: r.golden }))}
         onNext={() => (level < TOTAL_LEVELS ? play(level + 1) : setScreen("map"))} onRetry={() => play(level)} onExit={setScreen} />
     );
   }
-  if (screen === "map") return <LevelMap progress={progress} onPlay={play} onBack={() => setScreen("menu")} onReset={() => { clearProgress(); setProgress({}); }} />;
-  return <Menu controls={controls} onControls={changeControls} progress={progress} muted={muted} onMute={toggleMute} onPlay={play} onMap={() => setScreen("map")} />;
+  if (screen === "map") return <LevelMap progress={progress} onPlay={play} onBack={() => setScreen("menu")} onReset={() => { clearProgress(); setProgress({}); pickHero("kira"); }} />;
+  return <Menu hero={hero} onHero={pickHero} controls={controls} onControls={changeControls} progress={progress} muted={muted} onMute={toggleMute} onPlay={play} onMap={() => setScreen("map")} />;
 }
 
 /* ================= portada ================= */
 
-function Menu({ controls, onControls, progress, muted, onMute, onPlay, onMap }: { controls: Controls; onControls: (c: Controls) => void; progress: Progress; muted: boolean; onMute: () => void; onPlay: (l: number) => void; onMap: () => void }) {
+function Menu({ hero, onHero, controls, onControls, progress, muted, onMute, onPlay, onMap }: { hero: Hero; onHero: (h: Hero) => void; controls: Controls; onControls: (c: Controls) => void; progress: Progress; muted: boolean; onMute: () => void; onPlay: (l: number) => void; onMap: () => void }) {
   const [help, setHelp] = useState(false);
   const [setup, setSetup] = useState(false);
   const next = unlockedLevel(progress);
+  const free = ninaFree(progress);
+  const playable = ninaPlays(progress);
   const fresh = Object.keys(progress).length === 0;
   const stars = Object.values(progress).reduce((a, r) => a + r.stars, 0);
   const golden = Object.values(progress).filter((r) => r.golden).length;
   return (
     <main className="anim-screen fixed inset-0 overflow-y-auto bg-cover bg-bottom" style={{ backgroundImage: `url(${chapterImage(chapterOf(next))})` }}>
       <div className="mx-auto flex min-h-full max-w-5xl flex-col items-center justify-center gap-4 px-5 py-6 pt-safe pb-safe landscape:flex-row landscape:gap-8">
-        <div className="relative shrink-0 landscape:order-2">
-          <img src={imageUrl("kira-quieta")} alt="Kira" className="anim-breathe h-56 drop-shadow-[0_14px_10px_rgb(30_20_10/0.4)] landscape:h-[62vh] landscape:max-h-96" />
+        <div className="flex shrink-0 flex-col items-center gap-3 landscape:order-2">
+          <div className="relative flex items-end justify-center">
+            <img key={hero} src={imageUrl(`${hero}-quieta`)} alt={HERO_NAME[hero]} className={`anim-breathe relative z-10 drop-shadow-[0_14px_10px_rgb(30_20_10/0.4)] ${hero === "kira" ? "h-52 landscape:h-[54vh] landscape:max-h-80" : "h-48 landscape:h-[49vh] landscape:max-h-72"}`} />
+            {free && <img src={imageUrl(hero === "kira" ? "nina-sentada" : "kira-quieta")} alt={HERO_NAME[otherHero(hero)]} className={`-ml-10 drop-shadow-[0_10px_8px_rgb(30_20_10/0.35)] ${hero === "kira" ? "h-32 landscape:h-[34vh] landscape:max-h-52" : "h-36 landscape:h-[38vh] landscape:max-h-56"}`} />}
+          </div>
+          {playable && (
+            <div role="group" aria-label="Elige con quién jugar" className="flex overflow-hidden rounded-2xl border-[3px] border-[var(--tinta)]">
+              {(["kira", "nina"] as const).map((h) => (
+                <button key={h} type="button" aria-pressed={hero === h} onClick={() => onHero(h)} className={`min-h-12 min-w-36 px-3 py-1 leading-tight ${hero === h ? "bg-[var(--sol)]" : "bg-[var(--papel)]"}`}>
+                  <span className="block text-lg font-black">{HERO_NAME[h]}</span>
+                  <span className="block text-[13px] font-semibold text-[var(--tinta-suave)]">{h === "kira" ? "Corre más rápido" : "Salta más alto"}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {free && !playable && <p className="rounded-full bg-[var(--tinta)]/80 px-4 py-1 text-sm font-bold text-white">Completa el paseo {PLAY_NINA_LEVEL} para jugar con Nina</p>}
         </div>
         <div className="flex w-full max-w-md flex-col items-center gap-4 landscape:items-start">
           <h1 className="titulo text-center text-6xl font-black leading-[0.95] landscape:text-left landscape:text-[clamp(2.6rem,13vh,4.4rem)]">Kira y sus<br />100 paseos</h1>
@@ -114,8 +132,10 @@ function Help({ onClose }: { onClose: () => void }) {
     ["Estrellas", `Ganas una por llegar, otra por juntar la mitad de los huesitos y otra por encontrar las 3 estrellas grandes.`],
     ["Hueso de oro", "Cada nivel esconde una madriguera con brillo. Súbete al tronco hueco y quédate quieta para entrar."],
     ["Jefes", "Esquiva hasta que se mareen y salta encima. Hay uno al final de cada capítulo."],
+    ["Picnic", "En los paseos 5, 15, 25… sus humanos las esperan en una manta. Kira corre con él y Nina con ella: un abrazo llena los corazones y da un poder."],
     ["Zonas especiales", "En vuelo, toca para aletear. En cohete, mantén para subir. En carrera, solo salta."],
     ["Bajo el agua", "Toca SALTAR varias veces para nadar."],
+    ["Nina", "Rescátala en el paseo 10. Después se asoma por algunas cajas: golpéalas y te ayudará un rato. Desde el paseo 20 también puedes jugar con ella."],
     ["Bebederos", "Guardan tu lugar. Si te quedas sin corazones, sigues desde el último."],
   ];
   return (
@@ -239,8 +259,8 @@ function LevelMap({ progress, onPlay, onBack, onReset }: { progress: Progress; o
 
 /* ================= partida ================= */
 
-function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit }: {
-  level: number; backRef: RefObject<(() => boolean) | null>; controls: Controls; onControls: (c: Controls) => void; sfx: Sfx; muted: boolean; best: number | null; onMute: () => void; onDone: (r: Result) => void;
+function Game({ level, hero, friend, playable, backRef, controls, onControls, sfx, muted, best, onMute, onDone, onNext, onRetry, onExit }: {
+  level: number; hero: Hero; friend: boolean; playable: boolean; backRef: RefObject<(() => boolean) | null>; controls: Controls; onControls: (c: Controls) => void; sfx: Sfx; muted: boolean; best: number | null; onMute: () => void; onDone: (r: Result) => void;
   onNext: () => void; onRetry: () => void; onExit: (s: Screen) => void;
 }) {
   const [overlay, setOverlay] = useState<Overlay>("loading");
@@ -256,6 +276,7 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
   const done = useRef(onDone);
   done.current = onDone;
   const theme = themeOf(level);
+  const wasPlayable = useRef(playable); // antes de completar este nivel
 
   const [setup, setSetup] = useState(false);
   const shake = useRef(controls.buzz);
@@ -302,7 +323,7 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
     const cv = canvasRef.current!;
     const box = boxRef.current!;
     const g = cv.getContext("2d", { alpha: false })!;
-    const eng = createEngine(level);
+    const eng = createEngine(level, true, hero, friend);
     engRef.current = eng;
     input.current = NO_INPUT();
     let scene: Scene | null = null;
@@ -328,7 +349,7 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
     const win = () => {
       const stars = 1 + (eng.gems >= eng.data.totalGems * GEM_GOAL ? 1 : 0) + (eng.starsGot >= 3 ? 1 : 0);
       const timeMs = Math.round(eng.time * 1000);
-      const r: Result = { stars, gems: eng.gems, total: eng.data.totalGems, big: eng.starsGot, timeMs, golden: eng.golden, record: best != null && timeMs < best };
+      const r: Result = { stars, gems: eng.gems, total: eng.data.totalGems, big: eng.starsGot, timeMs, golden: eng.golden, rescued: eng.rescued, record: best != null && timeMs < best };
       done.current(r);
       setTimeout(() => { if (!stop) { setResult(r); setOverlay("complete"); } }, 1100);
     };
@@ -354,7 +375,7 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
         const z = eng.mode !== "normal" ? eng.data.zones.find((k) => eng.px + 11 >= k.x1 && eng.px + 11 < k.x2) : undefined;
         const n: Hud = {
           hearts: eng.hearts, gems: eng.gems, total: eng.data.totalGems, stars: eng.starsGot, sec: eng.won ? endSec : (endSec = Math.floor(eng.time)), mode: eng.mode,
-          wings: Math.ceil(eng.wingsT), shield: Math.ceil(eng.shieldT), magnet: Math.ceil(eng.magnetT), speed: Math.ceil(eng.speedT),
+          wings: Math.ceil(eng.wingsT), shield: Math.ceil(eng.shieldT), magnet: Math.ceil(eng.magnetT), speed: Math.ceil(eng.speedT), friend: Math.ceil(eng.friendT),
           bossHp: b?.hp ?? 0, bossMax: b?.maxHp ?? 0, swim: eng.data.theme.env === "agua" && eng.mode === "normal",
           pct: z ? Math.floor(((eng.px - z.x1) / (z.x2 - z.x1)) * 50) * 2 : 0,
         };
@@ -376,11 +397,12 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
     raf = requestAnimationFrame(frame);
     (window as unknown as { __kira?: unknown }).__kira = { eng, inputNow: () => input.current };
     return () => { stop = true; cancelAnimationFrame(raf); clearTimeout(t1); ro.disconnect(); };
-  }, [level, sfx]);
+  }, [level, sfx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resume = () => { void goFull(controls.wide); input.current = NO_INPUT(); setOverlay("none"); };
   const auto = hud.mode !== "normal";
-  const powers = ([["Alas", hud.wings, "#cfefff"], ["Escudo", hud.shield, "#c9f5c4"], ["Imán", hud.magnet, "#ffd3cf"], ["Turbo", hud.speed, "#ffe9a0"]] as const).filter((p) => p[1] > 0);
+  const name = HERO_NAME[hero];
+  const powers = ([[HERO_NAME[otherHero(hero)], hud.friend, "#ffc4d8"], ["Alas", hud.wings, "#cfefff"], ["Escudo", hud.shield, "#c9f5c4"], ["Imán", hud.magnet, "#ffd3cf"], ["Turbo", hud.speed, "#ffe9a0"]] as const).filter((p) => p[1] > 0);
 
   return (
     <div className="fixed inset-0 select-none overflow-hidden bg-[#1b2c3c]">
@@ -431,7 +453,7 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
               </div>
               {hud.pct < 14 && (
                 <p key={hud.mode} className="anim-banner text-center text-base font-extrabold text-white [text-shadow:0_2px_0_var(--tinta),0_0_8px_var(--tinta)]">
-                  {hud.mode === "flappy" ? "Toca para aletear" : hud.mode === "jet" ? "Mantén para subir, suelta para bajar" : "Kira corre sola: tú solo salta"}
+                  {hud.mode === "flappy" ? "Toca para aletear" : hud.mode === "jet" ? "Mantén para subir, suelta para bajar" : `${name} corre sola: tú solo salta`}
                 </p>
               )}
             </div>
@@ -455,22 +477,31 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
       )}
       {setup && <Setup value={controls} onChange={onControls} onClose={() => setSetup(false)} />}
       {overlay === "gameover" && (
-        <Card tight title="Kira necesita un descanso" note="Puedes seguir desde el último bebedero, con los huesitos que llevas.">
-          <img src={imageUrl("kira-duerme")} alt="" className="mx-auto h-20 landscape:h-16" />
+        <Card tight title={`${name} necesita un descanso`} note={`${hero === "kira" ? "Él" : "Ella"} la lleva en brazos hasta el último bebedero.`}>
+          <img src={imageUrl(`${FAVORITE[hero]}-carga`)} alt="" className="mx-auto h-36 landscape:h-28" />
           <Btn main onClick={() => { revive(engRef.current!); resume(); }}>Seguir desde el bebedero</Btn>
           <div className="grid gap-3 landscape:grid-cols-2"><Btn onClick={onRetry}>Empezar el nivel de nuevo</Btn><Btn onClick={() => onExit("map")}>Ir al mapa</Btn></div>
         </Card>
       )}
       {overlay === "complete" && result && (
         <Card tight title={level === TOTAL_LEVELS ? "¡Terminaste los 100 paseos!" : isBossLevel(level) ? "¡Capítulo completado!" : "¡Paseo completado!"}
-          note={level === TOTAL_LEVELS ? "El universo entero huele a huesito y Kira ya sueña en su camita. ¡Felicidades, Bernard!" : undefined}>
+          note={level === TOTAL_LEVELS ? "El universo entero huele a huesito y Kira y Nina ya sueñan en su camita. ¡Felicidades, Bernard!" : undefined}>
+          {level === TOTAL_LEVELS && <div className="flex items-end justify-center gap-4 landscape:-my-1"><img src={imageUrl("ella-carga")} alt="Ella con Nina en brazos" className="h-44 landscape:h-24" /><img src={imageUrl("el-carga")} alt="Él con Kira en brazos" className="h-44 landscape:h-24" /></div>}
+          {(result.rescued || (level === PLAY_NINA_LEVEL && !wasPlayable.current)) && (
+            <div className="flex items-center gap-3 rounded-2xl border-[3px] border-[#e0507e] bg-[#ffe3ec] px-3 py-2 landscape:py-1">
+              <img src={imageUrl("nina-sentada")} alt="" className="h-16 landscape:h-12" />
+              <p className="text-base font-bold leading-snug">{result.rescued
+                ? "¡Rescataste a Nina! Si la ves asomada en una caja, golpéala y saldrá a ayudarte."
+                : "¡Ahora puedes jugar con Nina! Elígela en la portada."}</p>
+            </div>
+          )}
           <div className="flex justify-center gap-1 landscape:-my-2" role="img" aria-label={`${result.stars} de 3 estrellas`}>
-            {[1, 2, 3].map((i) => <span key={i} style={i <= result.stars ? { animation: `starPop .5s ${0.18 * i}s both` } : undefined}><StarIcon on={i <= result.stars} size={i === 2 ? 76 : 60} /></span>)}
+            {[1, 2, 3].map((i) => <span key={i} style={i <= result.stars ? { animation: `starPop .5s ${0.18 * i}s both` } : undefined}><StarIcon on={i <= result.stars} size={i === 2 ? 70 : 54} /></span>)}
           </div>
-          <ul className="grid gap-x-4 gap-y-1.5 text-[17px] font-bold landscape:grid-cols-2">
-            <Row ok={result.gems >= result.total * GEM_GOAL}>{result.gems} de {result.total} huesitos{result.gems < result.total * GEM_GOAL && ` (la estrella pide ${Math.ceil(result.total * GEM_GOAL)})`}</Row>
+          <ul className="grid gap-x-4 gap-y-1.5 text-[17px] font-bold landscape:grid-cols-2 landscape:text-[15px]">
+            <Row ok={result.gems >= result.total * GEM_GOAL}>{result.gems} de {result.total} huesitos{result.gems < result.total * GEM_GOAL && `, faltan ${Math.ceil(result.total * GEM_GOAL) - result.gems}`}</Row>
             <Row ok={result.big >= 3}>{result.big} de 3 estrellas grandes</Row>
-            <Row ok={result.golden} gold>{result.golden ? "Hueso de oro encontrado" : "Queda un hueso de oro escondido"}</Row>
+            <Row ok={result.golden} gold>{result.golden ? "Hueso de oro encontrado" : "Falta el hueso de oro"}</Row>
             <li className="text-center text-[var(--tinta-suave)] landscape:text-left">Tiempo {fmt(result.timeMs)}{result.record && ", ¡tu mejor marca!"}</li>
           </ul>
           <div className="grid grid-cols-2 gap-2.5 landscape:grid-cols-[2fr_1fr_1fr]">

@@ -1,4 +1,4 @@
-"""Recorta una lámina de personajes con fondo magenta y guarda cada figura.
+"""Recorta una lámina de personajes con fondo magenta o verde y guarda cada figura.
 
 Uso: python3 tools/recortar.py lamina.png nombre1 nombre2 ...
 Los nombres van de izquierda a derecha y de arriba abajo. Necesita Pillow, numpy y scipy.
@@ -16,7 +16,7 @@ OUT = Path(__file__).resolve().parent.parent / "src/assets/personajes"
 def main(path: str, names: list[str]) -> None:
     im = np.asarray(Image.open(path).convert("RGB")).astype(float)
     r, g, b = im[..., 0], im[..., 1], im[..., 2]
-    # distancia al magenta del fondo (se toma de la esquina de la lámina)
+    # distancia al color del fondo (se toma de la esquina de la lámina)
     far = np.sqrt(((im - np.median(im[:20, :20].reshape(-1, 3), axis=0)) ** 2).sum(-1))
     alpha = np.clip((far - 55) / 75, 0, 1)
     solid = alpha > 0.5
@@ -37,9 +37,15 @@ def main(path: str, names: list[str]) -> None:
         else:
             rows.append([i])
     order = [i for row in rows for i in sorted(row, key=lambda j: boxes[j][1].start)]
-    # quita el tinte magenta que queda en los bordes
-    spill = np.clip(np.minimum(r, b) - g, 0, None) * (nd.minimum_filter(alpha, 7) < 0.9)
-    rgb = np.stack([r - spill * 0.8, g, b - spill * 0.8], -1).clip(0, 255)
+    # quita el tinte del fondo que queda en los bordes
+    edge = nd.minimum_filter(alpha, 7) < 0.9
+    if np.median(g[:20, :20]) > 128:  # fondo verde
+        spill = np.clip(g - np.maximum(r, b), 0, None)
+        spill *= edge | (spill > 50)
+        rgb = np.stack([r, g - spill, b], -1).clip(0, 255)
+    else:
+        spill = np.clip(np.minimum(r, b) - g, 0, None) * edge
+        rgb = np.stack([r - spill * 0.8, g, b - spill * 0.8], -1).clip(0, 255)
     OUT.mkdir(parents=True, exist_ok=True)
     for name, i in zip(names, order):
         sl = boxes[i]

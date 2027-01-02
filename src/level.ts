@@ -13,6 +13,8 @@ export interface Solid {
   kind: "ground" | "pillar" | "block" | "step";
   used?: boolean;
   content?: "gems" | "heart" | PowerKind;
+  /** La amiga se asoma por esta caja: además del premio, sale a ayudar. */
+  friend?: boolean;
   bumpT?: number;
 }
 export interface Platform {
@@ -65,6 +67,8 @@ export interface Belt { x: number; y: number; w: number; dir: 1 | -1 }
 export interface Fan { x: number; y: number; w: number; h: number }
 /** Madriguera: quedarse quieta encima lleva a la sala secreta (y de vuelta). */
 export interface Burrow { x: number; y: number; toX: number; toY: number; area: number }
+/** Parada a mitad de capítulo: los humanos esperan en una manta. */
+export interface Picnic { x: number; y: number }
 /** Zona por la que se mueve la cámara: 0 = recorrido, 1 = sala secreta. */
 export interface Area { x1: number; x2: number }
 export interface Arena { x1: number; x2: number; groundY: number; boss: BossKind }
@@ -73,7 +77,7 @@ export interface LevelData {
   level: number; theme: Theme; widthPx: number;
   solids: Solid[]; platforms: Platform[]; enemies: Enemy[]; pickups: Pickup[]; spikes: Spike[];
   hazards: Hazard[]; pipes: Pipe[]; zones: Zone[]; springs: Spring[]; checkpoints: Checkpoint[];
-  belts: Belt[]; fans: Fan[]; burrows: Burrow[]; areas: Area[]; arena: Arena | null;
+  belts: Belt[]; fans: Fan[]; burrows: Burrow[]; areas: Area[]; arena: Arena | null; picnic: Picnic | null;
   startX: number; startY: number; goalX: number; goalY: number;
   /** Todos los huesitos que se pueden conseguir, incluidos premios y la sala secreta. */
   totalGems: number;
@@ -569,6 +573,7 @@ export function generateLevel(level: number): LevelData {
   const recent: string[] = [];
   const burrowAt = targetTiles * (0.34 + rng() * 0.25);
   let burrow: { x: number; top: number } | null = null;
+  let picnic: Picnic | null = null;
   let lastCheck = 0;
   while (cursor - zoneTiles < targetTiles) {
     const walked = cursor - zoneTiles;
@@ -581,6 +586,13 @@ export function generateLevel(level: number): LevelData {
       pillar(cursor + 5, 1, top);
       burrow = { x: cursor + 5, top: top - 1 };
       cursor += 9;
+      continue;
+    }
+    if (level % 10 === 5 && !picnic && walked >= targetTiles * 0.56) {
+      ground(cursor, 13, top);
+      picnic = { x: (cursor + 6.5) * TILE, y: top * TILE };
+      cursor += 13;
+      lastCheck = cursor;
       continue;
     }
     if (cursor - lastCheck > 85) {
@@ -653,6 +665,7 @@ export function generateLevel(level: number): LevelData {
       if (s.kind !== "ground" || s.w < TILE * 5 || s.x > goalX - 400 || usedStars.includes(s)) continue;
       if (zones.some((z) => s.x + s.w > z.x1 && s.x < z.x2)) continue;
       if (arena && s.x >= arena.x1 - 10) continue;
+      if (picnic && s.x < picnic.x && s.x + s.w > picnic.x) continue;
       const dist = Math.abs(s.x + s.w / 2 - widthPx * frac);
       if (dist < bestDist) { bestDist = dist; best = s; }
     }
@@ -680,7 +693,7 @@ export function generateLevel(level: number): LevelData {
 
   return {
     level, theme, widthPx, solids, platforms, enemies, pickups, spikes, hazards, pipes, zones, springs, checkpoints,
-    belts, fans, burrows, areas, arena,
+    belts, fans, burrows, areas, arena, picnic,
     startX: 2.2 * TILE, startY: 11 * TILE - 30, goalX, goalY, totalGems,
   };
 }

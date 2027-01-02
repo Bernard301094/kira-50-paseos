@@ -18,6 +18,13 @@ encantado y la luna. Cada capítulo termina con un **jefe**.
 - **Hueso de oro:** cada nivel esconde una madriguera (un tronco hueco que
   brilla). Súbete y quédate quieta para entrar en la sala secreta.
 - **Jefes:** esquiva sus ataques hasta que se mareen y salta encima.
+- **Nina:** está encerrada en el nivel 10. Al rescatarla te espera en la caseta y
+  se asoma por algunas cajas: golpéalas y corre contigo 15 segundos, recoge
+  huesitos y espanta a los traviesos. Al completar el nivel 20 puedes jugar con
+  ella: salta más alto y atrae los huesitos cercanos; Kira corre más rápido.
+- **Sus humanos:** hacen un picnic en los niveles 5, 15, 25… Un abrazo de su
+  preferido (él para Kira, ella para Nina) llena los corazones y da turbo o alas.
+  También las esperan junto a la caseta al final de cada capítulo.
 - **Zonas especiales:** vuelo (toca para aletear), cohete (mantén para subir) y
   carrera (solo salta). Duran de 18 a 30 segundos, con dos banderitas que guardan
   tu avance.

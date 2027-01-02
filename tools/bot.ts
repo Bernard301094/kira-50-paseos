@@ -1,6 +1,6 @@
 // Bot que juega cada nivel con el motor real para comprobar que se puede
-// completar. Uso: bun tools/bot.ts [desde] [hasta] [salto]
-import { createEngine, type Engine, type InputState, PH, PW, type Sounds, updateEngine } from "../src/engine";
+// completar. Uso: bun tools/bot.ts [desde] [hasta] [salto] [kira|nina]
+import { createEngine, type Engine, type Hero, type InputState, PH, PW, type Sounds, updateEngine } from "../src/engine";
 
 const mute = new Proxy({}, { get: () => () => {} }) as Sounds;
 const ACTIONS: [number, number][] = [[1, 0], [1, 1], [0, 0], [-1, 0], [0, 1], [-1, 1]];
@@ -16,6 +16,7 @@ function clone(e: Engine): Engine {
   const platforms = near(d.platforms);
   return {
     ...e, zonesDone: [...e.zonesDone], shots: e.shots.map((s) => ({ ...s })), boss: e.boss ? { ...e.boss } : null,
+    buddy: null, friendT: 0,
     groundPlatform: e.groundPlatform ? platforms[d.platforms.indexOf(e.groundPlatform)]! : null,
     data: {
       ...d, platforms, enemies: near(d.enemies), hazards: near(d.hazards), springs: near(d.springs), pickups: near(d.pickups),
@@ -39,10 +40,10 @@ function score(e: Engine): number {
   return s;
 }
 
-export function play(level: number, width = 22, maxSec = 420) {
+export function play(level: number, hero: Hero = "kira", width = 22, maxSec = 420) {
   let over = false;
   const ev = { onWin: () => {}, onGameOver: () => { over = true; } };
-  const start = createEngine(level, false);
+  const start = createEngine(level, false, hero);
   let beam: Node[] = [{ e: start, jump: false, score: 0 }];
   let best = 0;
   let stuck = 0;
@@ -82,10 +83,11 @@ export function play(level: number, width = 22, maxSec = 420) {
 }
 
 if (import.meta.main) {
-  const [from = 1, to = 100, step = 1] = process.argv.slice(2).map(Number);
+  const [from = 1, to = 100, step = 1] = process.argv.slice(2, 5).map(Number);
+  const hero = (process.argv[5] ?? "kira") as Hero;
   let bad = 0;
   for (let l = from; l <= to; l += step) {
-    const r = play(l);
+    const r = play(l, hero);
     if (!r.ok) bad++;
     console.log(`${r.ok ? "ok " : "MAL"} nivel ${l}: ${r.time.toFixed(0)}s, corazones ${r.hearts}, caídas ${r.deaths}${r.ok ? "" : ` · x=${Math.round(r.x)} tile=${(r.x / 32).toFixed(1)} ${r.why}`}`);
   }

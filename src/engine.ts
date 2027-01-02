@@ -29,6 +29,33 @@ export interface Boss {
   turn: number; next: Attack; count: number; squash: number;
 }
 
+export type Hero = "kira" | "nina";
+export const HERO_NAME: Record<Hero, string> = { kira: "Kira", nina: "Nina" };
+export const otherHero = (h: Hero): Hero => (h === "kira" ? "nina" : "kira");
+/** Kira corre más; Nina salta más alto y atrae los huesitos cercanos. */
+const TRAITS: Record<Hero, { run: number; jump: number; pull: number }> = {
+  kira: { run: 1, jump: 1, pull: 0 },
+  nina: { run: 0.94, jump: 1.06, pull: 78 },
+};
+/** Nivel en el que se rescata a Nina y nivel que la deja jugar. */
+export const RESCUE_LEVEL = 10;
+export const PLAY_NINA_LEVEL = 20;
+export const FRIEND_TIME = 15;
+
+/** Cada una tiene su humano preferido: Kira a él y Nina a ella. */
+export type Human = "el" | "ella";
+export const FAVORITE: Record<Hero, Human> = { kira: "el", nina: "ella" };
+export const HUG_TIME = 2;
+/** Sitio de cada humano en la manta. */
+export const seatX = (data: LevelData, who: Human) => (data.picnic?.x ?? 0) + (who === "el" ? -62 : 62);
+
+/** La amiga que ayuda: repite el camino de la protagonista y se lanza a por los traviesos. */
+export interface Buddy {
+  x: number; y: number; vx: number; vy: number; face: 1 | -1; onGround: boolean; runT: number;
+  prey: Enemy | null; away: boolean; off: number;
+  trail: { t: number; x: number; y: number; g: boolean; f: 1 | -1 }[];
+}
+
 export interface InputState { left: boolean; right: boolean; jump: boolean; jumpQueued: boolean }
 
 export interface Engine {
@@ -43,6 +70,11 @@ export interface Engine {
   respawnX: number; respawnY: number;
   shots: Shot[]; boss: Boss | null; fighting: boolean;
   won: boolean; seed: number;
+  hero: Hero;
+  /** La amiga ya está libre: espera en la caseta y se asoma por algunas cajas. */
+  friend: boolean; rescued: boolean; friendT: number; buddy: Buddy | null;
+  /** Abrazo del picnic: segundos que quedan, y si ya se recibió. */
+  hugT: number; hugged: boolean;
   /** false en el bot: no crea partículas ni textos. */
   fx: boolean;
   /* solo visual */
@@ -54,7 +86,7 @@ export interface Engine {
 export interface Sounds {
   jump(): void; doubleJump(): void; gem(combo: number): void; star(): void; stomp(): void; hurt(): void;
   spring(): void; checkpoint(): void; bump(): void; power(): void; win(): void; lose(): void;
-  swim(): void; shot(): void; thud(): void; roar(): void; bossHit(): void; burrow(): void; golden(): void;
+  bark(): void; swim(): void; shot(): void; thud(): void; roar(): void; bossHit(): void; burrow(): void; golden(): void;
 }
 export interface Events { onWin(): void; onGameOver(): void }
 
@@ -92,17 +124,29 @@ function makeBoss(data: LevelData): Boss | null {
   };
 }
 
-export function createEngine(level: number, fx = true): Engine {
+export function createEngine(level: number, fx = true, hero: Hero = "kira", friend = false): Engine {
   const data = generateLevel(level);
+  if (friend) hideFriend(data);
   return {
     data, px: data.startX, py: data.startY, vx: 0, vy: 0, face: 1, onGround: false, groundPlatform: null,
     coyote: 0, jumpBuffer: 0, jumpsUsed: 0, strokeT: 0, wingsT: 0, shieldT: 0, magnetT: 0, speedT: 0,
     mode: "normal", zonesDone: [], hearts: 3, gems: 0, starsGot: 0, golden: false, deaths: 0,
     time: 0, invuln: 0, area: 0, burrowT: 0, respawnX: data.startX, respawnY: data.startY,
     shots: [], boss: makeBoss(data), fighting: false, won: false, seed: level * 31 + 7, fx,
+    hero, friend, rescued: false, friendT: 0, buddy: null, hugT: 0, hugged: false,
     camX: 0, camY: 0, zoom: 1, shake: 0, runT: 0, squash: 0, skid: 0, dustT: 0, sparkleT: 0, zoneFlash: 0,
     fallVy: 0, hurtT: 0, flash: 0, particles: [], floats: [], gemCombo: 0, comboT: 0, slow: 0,
   };
+}
+
+/** Elige tres cajas repartidas por el recorrido para que se asome la amiga. */
+function hideFriend(data: LevelData) {
+  const boxes = data.solids.filter((s) => s.kind === "block" && (!data.arena || s.x < data.arena.x1));
+  for (const k of [0.2, 0.5, 0.8]) {
+    let best: Solid | undefined;
+    for (const b of boxes) if (!b.friend && (!best || Math.abs(b.x - data.widthPx * k) < Math.abs(best.x - data.widthPx * k))) best = b;
+    if (best) best.friend = true;
+  }
 }
 
 /** Tras quedarse sin corazones: sigue desde el último bebedero. */
@@ -203,6 +247,29 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   eng.speedT = Math.max(0, eng.speedT - dt);
   eng.strokeT = Math.max(0, eng.strokeT - dt);
 
+  /* ----- abrazo del picnic: un momento quieta en brazos ----- */
+  if (eng.hugT > 0) {
+    eng.hugT -= dt;
+    eng.vx = 0; eng.vy = 0; eng.invuln = Math.max(eng.invuln, 0.5);
+    input.jumpQueued = false;
+    updateBuddy(eng, dt, sfx);
+    if (eng.hugT <= 0) {
+      const nina = eng.hero === "nina";
+      eng.hearts = 5;
+      if (nina) eng.wingsT = 20; else eng.speedT = 20;
+      say(eng, eng.px + PW / 2, eng.py - 60, nina ? "¡Corazones llenos y alas!" : "¡Corazones llenos y turbo!", "#ffd1e0");
+      burst(eng, eng.px + PW / 2, eng.py, "#ff8fab", 18, 190);
+      sfx.power();
+    }
+    return false;
+  }
+  if (data.picnic && !eng.hugged && eng.area === 0 && eng.onGround && Math.abs(eng.px + PW / 2 - seatX(data, FAVORITE[eng.hero])) < 24) {
+    eng.hugged = true; eng.hugT = HUG_TIME;
+    eng.respawnX = data.picnic.x - PW / 2; eng.respawnY = data.picnic.y - PH;
+    eng.px = seatX(data, FAVORITE[eng.hero]) - PW / 2;
+    sfx.golden();
+  }
+
   /* ----- zona especial ----- */
   const cx0 = eng.px + PW / 2;
   const zone = eng.area === 0 ? data.zones.find((z) => cx0 >= z.x1 && cx0 < z.x2) : undefined;
@@ -238,7 +305,8 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   const env = mode === "normal" ? theme.env : "aire";
   const swim = env === "agua";
   const gk = swim ? 0.42 : env === "luna" ? 0.5 : 1;
-  const jumpK = swim ? 0.7 : env === "luna" ? 0.82 : 1;
+  const trait = TRAITS[eng.hero];
+  const jumpK = (swim ? 0.7 : env === "luna" ? 0.82 : 1) * (mode === "normal" ? trait.jump : 1);
 
   /* ----- plataformas ----- */
   for (const p of data.platforms) {
@@ -269,7 +337,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   if (eng.groundPlatform) { eng.px += eng.groundPlatform.dx; eng.py += eng.groundPlatform.dy; }
 
   /* ----- movimiento horizontal ----- */
-  const run = RUN_SPEED * (eng.speedT > 0 ? 1.4 : 1) * (swim ? 0.86 : 1);
+  const run = RUN_SPEED * trait.run * (eng.speedT > 0 ? 1.4 : 1) * (swim ? 0.86 : 1);
   if (mode === "flappy" || mode === "jet") { eng.vx = zoneSpeed(mode, data.level); eng.face = 1; }
   else if (mode === "dash") { eng.vx = zoneSpeed(mode, data.level); eng.face = 1; }
   else {
@@ -337,6 +405,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       eng.fighting = true;
       boss.state = "intro"; boss.t = 0;
       sfx.roar();
+      if (data.level === RESCUE_LEVEL && !eng.friend) say(eng, cageX(data), arena.groundY - CAGE_HIGH + 24, "¡Nina está encerrada!", "#ffd1e0");
     }
     if (eng.fighting) minX = arena.x1;
     maxX = arena.x2 - PW;
@@ -460,6 +529,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   }
 
   /* ----- jefe y proyectiles ----- */
+  if (boss?.state === "gone") boss.t += dt; // para que se vea cómo sale volando
   if (boss && eng.fighting && boss.state !== "gone") {
     updateBoss(eng, boss, dt, sfx);
     if (boss.state !== "intro" && overlap(eng.px + 2, eng.py + 2, PW - 4, PH - 2, boss.x + 8, boss.y + 6, boss.w - 16, boss.h - 6)) {
@@ -503,15 +573,18 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     const dx = pcx - p.x;
     const dy = pcy - p.y;
     if (Math.abs(dx) > 200) continue;
-    if (eng.magnetT > 0 && p.kind === "gem") {
+    const reach = eng.magnetT > 0 ? 190 : trait.pull;
+    if (reach > 0 && p.kind === "gem") {
       const dist = Math.hypot(dx, dy);
-      if (dist > 4 && dist < 190) { const pull = Math.min(dist, 460 * dt); p.x += (dx / dist) * pull; p.y += (dy / dist) * pull; }
+      if (dist > 4 && dist < reach) { const pull = Math.min(dist, 460 * dt); p.x += (dx / dist) * pull; p.y += (dy / dist) * pull; }
     }
     const r = p.kind === "gem" ? 26 : 30;
     if (Math.abs(dx) > r || Math.abs(dy) > r + 8) continue;
     p.taken = true;
     collect(eng, p, sfx);
   }
+
+  updateBuddy(eng, dt, sfx);
 
   /* ----- bebederos ----- */
   for (const c of data.checkpoints) {
@@ -532,6 +605,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     eng.area = hole.area;
     eng.px = hole.toX - PW / 2; eng.py = hole.toY - PH - 2; eng.vx = 0; eng.vy = 0; eng.burrowT = 0; eng.flash = 1;
     eng.camX = -1; // la cámara salta sin deslizarse
+    regroup(eng);
     sfx.burrow();
     if (hole.area === 1) say(eng, hole.toX + 40, hole.toY - 70, "¡Madriguera secreta!", "#ffe066");
     return false; // Kira ya está en otro sitio: lo calculado en este paso no vale
@@ -572,6 +646,12 @@ function bubble(eng: Engine, x: number, y: number) {
   });
 }
 
+/** Tras un teletransporte la amiga aparece al lado, sin cruzar medio nivel. */
+function regroup(eng: Engine) {
+  const b = eng.buddy;
+  if (b) { b.trail = []; b.prey = null; b.away = false; b.x = eng.px; b.y = eng.py; }
+}
+
 function respawn(eng: Engine) {
   eng.px = eng.respawnX; eng.py = eng.respawnY; eng.vx = 0; eng.vy = 0; eng.invuln = 1.6; eng.area = 0;
   eng.onGround = false; eng.groundPlatform = null;
@@ -581,6 +661,7 @@ function respawn(eng: Engine) {
   eng.camX = -1; eng.flash = 0.6;
   // al caer durante la pelea se vuelve a la arena, no fuera de ella
   if (eng.fighting && eng.data.arena && eng.boss?.state !== "gone") eng.px = eng.data.arena.x1 + 60;
+  regroup(eng);
 }
 
 /** Devuelve true si la partida terminó. */
@@ -618,6 +699,7 @@ function bumpBlock(eng: Engine, b: Solid, sfx: Sounds) {
   sfx.bump();
   const x = b.x + TILE / 2;
   const y = b.y - 12;
+  if (b.friend) { b.friend = false; callFriend(eng, sfx, FRIEND_TIME); say(eng, x, y - 40, `¡${HERO_NAME[otherHero(eng.hero)]} viene a ayudar!`, "#ffd1e0"); }
   if (b.content === "gems") {
     eng.gems += BLOCK_PRIZE;
     say(eng, x, y - 14, `+${BLOCK_PRIZE} huesitos`, "#fff3d6"); burst(eng, x, y, "#fff3d6", 14, 170); sfx.gem(6);
@@ -778,6 +860,85 @@ function hitBoss(eng: Engine, b: Boss, sfx: Sounds) {
   say(eng, x, b.y - 24, `¡Jefe vencido! +${BOSS_PRIZE} huesitos`, "#ffe066");
   confetti(eng, x, b.y + 20, 110);
   sfx.star();
+  if (eng.data.level === RESCUE_LEVEL && !eng.friend) {
+    eng.friend = true; eng.rescued = true;
+    const cage = cageX(eng.data);
+    callFriend(eng, sfx, 40);
+    Object.assign(eng.buddy!, { x: cage - PW / 2, y: eng.data.arena!.groundY - CAGE_HIGH - PH, away: true });
+    say(eng, cage, eng.data.arena!.groundY - 120, "¡Nina está libre!", "#ffd1e0");
+    confetti(eng, cage, eng.data.arena!.groundY - 130, 60);
+  }
+}
+/** La jaula de Nina cuelga sobre la arena, a la vista durante toda la pelea. */
+export const cageX = (data: LevelData) => (data.arena?.x2 ?? 0) - 205;
+export const CAGE_HIGH = 102;
+
+/* ---------- la amiga ---------- */
+
+function callFriend(eng: Engine, sfx: Sounds, seconds: number) {
+  eng.friendT = Math.max(eng.friendT, seconds);
+  sfx.bark();
+  eng.buddy ??= { x: eng.px, y: eng.py, vx: 0, vy: 0, face: eng.face, onGround: eng.onGround, runT: 0, prey: null, away: false, off: 0, trail: [] };
+}
+function updateBuddy(eng: Engine, dt: number, sfx: Sounds) {
+  const b = eng.buddy;
+  if (!b) return;
+  if (!eng.won) eng.friendT -= dt;
+  if (eng.friendT <= 0) {
+    eng.buddy = null; eng.friendT = 0;
+    for (let i = 0; i < 9; i++) dust(eng, b.x + PW / 2, b.y + PH / 2, (Math.random() - 0.5) * 160);
+    say(eng, b.x + PW / 2, b.y - 16, "¡Te espero en la caseta!", "#ffd1e0");
+    return;
+  }
+  // repite el camino de la protagonista con un tercio de segundo de retraso
+  b.trail.push({ t: eng.time, x: eng.px, y: eng.py, g: eng.onGround, f: eng.face });
+  while (b.trail.length > 2 && b.trail[1]!.t < eng.time - 0.34) b.trail.shift();
+  const spot = b.trail[0]!;
+  b.off += ((Math.abs(eng.vx) < 40 && eng.onGround ? -eng.face * 32 : 0) - b.off) * Math.min(1, dt * 4);
+  const ox = b.x, oy = b.y;
+  const fly = (tx: number, ty: number, speed: number): number => {
+    const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy), go = Math.min(d, speed * dt);
+    if (d > 0.01) { b.x += (dx / d) * go; b.y += (dy / d) * go; }
+    return d - go;
+  };
+  if (!b.prey && eng.mode === "normal") {
+    let near = 250;
+    for (const e of eng.data.enemies) {
+      const d = Math.abs(e.x - eng.px);
+      if (e.alive && d < near && Math.abs(e.y - eng.py) < 150) { near = d; b.prey = e; }
+    }
+    if (b.prey) sfx.bark();
+  }
+  if (b.prey && b.prey.alive) {
+    const e = b.prey;
+    b.away = true;
+    if (fly(e.x + e.w / 2 - PW / 2, e.y + e.h - PH, 640) < 16) {
+      e.alive = false;
+      if (e.type !== "spiky") eng.gems += 1;
+      say(eng, e.x + e.w / 2, e.y - 10, e.type === "spiky" ? "¡Guau!" : "¡Guau! +1 huesito", "#ffd1e0");
+      burst(eng, e.x + e.w / 2, e.y + e.h / 2, "#ffc2d6", 12, 170);
+      sfx.stomp();
+      b.prey = null;
+    }
+    b.onGround = false;
+  } else {
+    b.prey = null;
+    if (b.away) { if (fly(spot.x + b.off, spot.y, 620) < 6) b.away = false; b.onGround = false; }
+    else { b.x = spot.x + b.off; b.y = spot.y; b.onGround = spot.g; }
+  }
+  b.vx = (b.x - ox) / dt; b.vy = (b.y - oy) / dt;
+  if (Math.abs(b.vx) > 25) b.face = b.vx > 0 ? 1 : -1; else if (!b.away) b.face = spot.f;
+  if (b.onGround) b.runT += (dt * Math.abs(b.vx)) / 26;
+  // huesitos cercanos
+  const bx = b.x + PW / 2, by = b.y + PH / 2;
+  for (const p of eng.data.pickups) {
+    if (p.taken || p.kind !== "gem" || Math.abs(p.x - bx) > 130) continue;
+    const dx = bx - p.x, dy = by - p.y, d = Math.hypot(dx, dy);
+    if (d > 130) continue;
+    if (d < 22) { p.taken = true; collect(eng, p, sfx); continue; }
+    const pull = Math.min(d, 430 * dt);
+    p.x += (dx / d) * pull; p.y += (dy / d) * pull;
+  }
 }
 
 function updateBoss(eng: Engine, b: Boss, dt: number, sfx: Sounds) {

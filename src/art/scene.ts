@@ -2,7 +2,9 @@
 import { type Engine, PH, PW } from "../engine";
 import { type Burrow, TILE, type Zone } from "../level";
 import type { Theme } from "../themes";
-import { castFor, drawBoss, drawCheckpoint, drawCrate, drawEnemy, drawGoal, drawKira, drawPickup, drawShot } from "./actors";
+import {
+  castFor, drawBoss, drawBuddy, drawCage, drawCheckpoint, drawCrate, drawEnemy, drawFamily, drawGoal, drawHero, drawPeek, drawPickup, drawPicnic, drawShot, drawWaiting, inArms,
+} from "./actors";
 import { type Backdrop, backdropName, drawBackdrop, makeBackdrop } from "./backdrop";
 import { loadImage } from "./images";
 import { al, canvas, clearSprites, ctx2d, dark, el, type G, glow, hash, heart, hg, li, light, mix, pa, paw, po, put, resolution, rg, rr, setResolution, sprite, star, TAU, vg } from "./paint";
@@ -26,7 +28,7 @@ export class Scene {
     const s = new Scene(eng);
     const th = eng.data.theme;
     clearSprites();
-    await Promise.all([loadImage(backdropName(th)), ...castFor(th, eng.data.arena?.boss ?? null).map(loadImage)]);
+    await Promise.all([loadImage(backdropName(th)), ...castFor(th, eng.data.arena?.boss ?? null, !!eng.data.arena || !!eng.data.picnic).map(loadImage)]);
     s.back = await makeBackdrop(eng.data.level);
     s.ambient = ambientOf(th, s.back.index);
     s.fit(w, h, dpr);
@@ -75,15 +77,22 @@ export class Scene {
     for (const p of data.platforms) if (seen(p.x, p.w)) drawPlatform(g, p, th, t);
     for (const s of data.springs) if (seen(s.x)) drawSpring(g, s, th);
     for (const c of data.checkpoints) if (seen(c.x)) drawCheckpoint(g, c.x, c.y, c.active, t);
+    if (data.picnic && seen(data.picnic.x - 130, 260)) drawPicnic(g, eng, t);
+    if (data.arena && seen(data.goalX - 240, 260)) drawFamily(g, eng, data.goalX - 104, data.goalY, t);
     if (seen(data.goalX, 80)) drawGoal(g, data.goalX, data.goalY, t);
-    for (const s of data.solids) if (s.kind === "block" && seen(s.x)) drawCrate(g, s.x, s.y, !!s.used, s.bumpT ?? 0, t);
+    if (eng.friend && !eng.buddy && seen(data.goalX - 40)) drawWaiting(g, eng, data.goalX - 40, data.goalY, t);
+    for (const s of data.solids) if (s.kind === "block" && seen(s.x)) {
+      if (s.friend) drawPeek(g, eng, s.x + 16, s.y, t);
+      drawCrate(g, s.x, s.y, !!s.used, s.bumpT ?? 0, t);
+    }
     for (const z of data.hazards) if (seen(z.x - 60, 120)) drawHazard(g, z, t, th);
-    if (data.arena && seen(data.arena.x1, data.arena.x2 - data.arena.x1)) drawGate(g, eng, th, t);
+    if (data.arena && seen(data.arena.x1, data.arena.x2 - data.arena.x1)) { drawGate(g, eng, th, t); drawCage(g, eng, t); }
     for (const p of data.pickups) if (!p.taken && seen(p.x)) drawPickup(g, p, t);
     for (const e of data.enemies) if (e.alive && seen(e.x, e.w)) drawEnemy(g, e, t, th);
     if (eng.boss && data.arena && seen(eng.boss.x, eng.boss.w)) drawBoss(g, eng.boss, t, data.arena.groundY);
     for (const s of eng.shots) drawShot(g, s, t, th, data.arena?.groundY ?? 0);
-    drawKira(g, eng, t);
+    if (eng.buddy) drawBuddy(g, eng, eng.buddy, t);
+    if (!inArms(eng)) drawHero(g, eng, t);
     drawParticles(g, eng);
     g.restore();
 
