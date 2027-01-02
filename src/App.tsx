@@ -312,6 +312,7 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
     let w = 0, h = 0, dpr = 1;
     let sharp = 2; // tope de nitidez: baja solo si el celular no llega a 45 fps
     let avg = 0.016, slowFrames = 0;
+    let endSec = 0; // el reloj se para al llegar a la caseta
     let feel = { hearts: eng.hearts, hurt: 0, boss: eng.boss?.hp ?? 0 }; // para vibrar con los golpes
     const measure = () => {
       const r = box.getBoundingClientRect();
@@ -352,7 +353,7 @@ function Game({ level, backRef, controls, onControls, sfx, muted, best, onMute, 
         const b = eng.fighting && eng.boss?.state !== "gone" ? eng.boss : null;
         const z = eng.mode !== "normal" ? eng.data.zones.find((k) => eng.px + 11 >= k.x1 && eng.px + 11 < k.x2) : undefined;
         const n: Hud = {
-          hearts: eng.hearts, gems: eng.gems, total: eng.data.totalGems, stars: eng.starsGot, sec: Math.floor(eng.time), mode: eng.mode,
+          hearts: eng.hearts, gems: eng.gems, total: eng.data.totalGems, stars: eng.starsGot, sec: eng.won ? endSec : (endSec = Math.floor(eng.time)), mode: eng.mode,
           wings: Math.ceil(eng.wingsT), shield: Math.ceil(eng.shieldT), magnet: Math.ceil(eng.magnetT), speed: Math.ceil(eng.speedT),
           bossHp: b?.hp ?? 0, bossMax: b?.maxHp ?? 0, swim: eng.data.theme.env === "agua" && eng.mode === "normal",
           pct: z ? Math.floor(((eng.px - z.x1) / (z.x2 - z.x1)) * 50) * 2 : 0,

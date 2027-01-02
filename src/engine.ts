@@ -534,6 +534,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     eng.camX = -1; // la cámara salta sin deslizarse
     sfx.burrow();
     if (hole.area === 1) say(eng, hole.toX + 40, hole.toY - 70, "¡Madriguera secreta!", "#ffe066");
+    return false; // Kira ya está en otro sitio: lo calculado en este paso no vale
   }
 
   /* ----- caída ----- */
@@ -547,7 +548,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   }
 
   /* ----- meta ----- */
-  if (!eng.won && eng.area === 0 && pcx > data.goalX + 8 && eng.py + PH > data.goalY - 150) {
+  if (!eng.won && eng.area === 0 && eng.px + PW / 2 > data.goalX + 8 && eng.px < data.widthPx && eng.py + PH > data.goalY - 150) {
     eng.won = true;
     sfx.win();
     confetti(eng, data.goalX + 22, data.goalY - 66, 90);

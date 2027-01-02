@@ -4,7 +4,8 @@ import { TOTAL_LEVELS } from "./themes";
 export interface Mark { stars: number; timeMs: number | null; golden: boolean }
 export type Progress = Record<number, Mark>;
 
-const KEY = "kira-100-paseos-v2";
+const KEY = "kira-100-paseos-v3";
+const V2_KEY = "kira-100-paseos-v2";
 const OLD_KEY = "kira-50-paseos-progress-v1";
 const MUTE = "kira-50-paseos-muted";
 
@@ -15,6 +16,14 @@ export function loadProgress(): Progress {
   try {
     const now = read(KEY);
     if (now) return JSON.parse(now) as Progress;
+    // En la v2, salir de la madriguera daba el nivel por terminado: los tiempos
+    // de los niveles con hueso de oro pueden ser falsos y se descartan.
+    const v2 = read(V2_KEY);
+    if (v2) {
+      const marks = JSON.parse(v2) as Progress;
+      for (const m of Object.values(marks)) if (m.golden) m.timeMs = null;
+      return marks;
+    }
     // Viene de la versión de 50 niveles: conserva estrellas y niveles abiertos.
     // Los tiempos no, porque los recorridos ahora son más largos.
     const old = JSON.parse(read(OLD_KEY) ?? "{}") as Record<string, { stars?: number }>;

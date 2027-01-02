@@ -17,7 +17,8 @@
   "scripts": {
     "build": "bun ./build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "bot": "bun tools/bot.ts"
+    "bot": "bun tools/bot.ts",
+    "secretos": "bun tools/secretos.ts"
   },
   "type": "module",
   "version": "2.0.0"

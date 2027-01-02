@@ -64,6 +64,7 @@ Añadir a pantalla de inicio) y jugar sin conexión (`sw.js`).
 bun install
 bun run build       # vuelve a crear index.html
 bun run typecheck   # comprobación de tipos
+bun run secretos    # entra y sale de las 100 madrigueras
 bun run bot 1 100   # el bot juega del nivel 1 al 100 (tarda unos minutos)
 ```
 
