@@ -39,7 +39,7 @@ export class Music {
   /** Por dónde iba la canción del capítulo cuando la interrumpió otra. */
   private left = new Map<Song, number>();
 
-  constructor(private out: Output) { out.onReady = () => void this.sync(); }
+  constructor(private out: Output) { out.onReady.push(() => void this.sync()); }
 
   play(song: Song | null) {
     if (song === this.want) return;

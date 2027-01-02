@@ -122,6 +122,19 @@ con el principio justo al compás (`--tiempos 3` si es un vals).
 | `musica-01-casa` | Capítulo 1, y los que todavía no tienen canción |
 | `musica-02-barrio` `03-naturaleza` `04-perritos` `05-fiesta` `06-mundo` `07-mar` `08-tiempo` `09-cuentos` `10-estrellas` | Su capítulo |
 
+### Cambiar o añadir efectos
+
+Los efectos viajan dentro del juego, en `src/assets/sonidos/`. `tools/efecto.py`
+les quita el silencio, iguala el volumen y los guarda ahí:
+
+```bash
+python3 tools/efecto.py ladrido.m4a ladrido-kira
+bun run build
+```
+
+`src/sfx.ts` decide cuándo suena cada uno y a qué volumen. Si falta alguno, suena
+uno sintetizado. Los ladridos se llaman `ladrido-kira` y `ladrido-nina`.
+
 ### Cambiar o añadir ilustraciones
 
 Copia un `.webp` en `src/assets/fondos/` (`fondo-01`, `fondo-02`…) o en

@@ -5,23 +5,23 @@
 // Uso:  bun install && bun run build
 import tailwindPlugin from "bun-plugin-tailwind";
 
-// Reúne todas las .webp de src/assets en un módulo { nombre: dataURI }, para
-// que añadir una ilustración sea solo copiar el archivo y volver a compilar.
-const images = {
-  name: "imagenes",
+// Reúne los archivos de un tipo en un módulo { nombre: dataURI }, para que añadir
+// una ilustración o un sonido sea solo copiar el archivo y volver a compilar.
+const pack = (name, ext, mime) => ({
+  name,
   setup(build) {
-    build.onResolve({ filter: /^virtual:imagenes$/ }, () => ({ path: "imagenes", namespace: "img" }));
-    build.onLoad({ filter: /.*/, namespace: "img" }, async () => {
+    build.onResolve({ filter: new RegExp(`^virtual:${name}$`) }, () => ({ path: name, namespace: name }));
+    build.onLoad({ filter: /.*/, namespace: name }, async () => {
       const out = {};
-      const glob = new Bun.Glob("**/*.webp");
+      const glob = new Bun.Glob(`**/*.${ext}`);
       for (const file of [...glob.scanSync("./src/assets")].sort()) {
         const bytes = await Bun.file(`./src/assets/${file}`).arrayBuffer();
-        out[file.split("/").pop().replace(".webp", "")] = `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}`;
+        out[file.split("/").pop().replace(`.${ext}`, "")] = `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
       }
       return { contents: `export default ${JSON.stringify(out)};`, loader: "js" };
     });
   },
-};
+});
 
 const result = await Bun.build({
   entrypoints: ["./src/main.tsx"],
@@ -31,7 +31,7 @@ const result = await Bun.build({
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
   },
-  plugins: [images, tailwindPlugin],
+  plugins: [pack("imagenes", "webp", "image/webp"), pack("sonidos", "mp3", "audio/mpeg"), tailwindPlugin],
 });
 
 if (!result.success) {

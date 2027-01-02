@@ -18,7 +18,7 @@ export class Output {
   music: GainNode | null = null;
   fx: GainNode | null = null;
   /** Avisa cuando el navegador permite por fin que suene algo. */
-  onReady: (() => void) | null = null;
+  onReady: (() => void)[] = [];
   private vol = DEFAULT;
   private muted = false;
 
@@ -46,10 +46,10 @@ export class Output {
         this.apply(0);
       }
       if (this.ctx.state === "suspended" && !document.hidden) void this.ctx.resume().catch(() => {});
-      this.onReady?.();
+      for (const f of this.onReady) f();
     } catch { /* sin sonido en este navegador */ }
   }
-  set(vol: Volumes, muted: boolean) { this.vol = vol; this.muted = muted; this.apply(0.08); this.onReady?.(); }
+  set(vol: Volumes, muted: boolean) { this.vol = vol; this.muted = muted; this.apply(0.08); for (const f of this.onReady) f(); }
   get musicOn() { return !this.muted && this.vol.music > 0; }
   get fxOn() { return !this.muted && this.vol.fx > 0; }
   private apply(slow: number) {

@@ -87,7 +87,8 @@ export interface Engine {
 export interface Sounds {
   jump(): void; doubleJump(): void; gem(combo: number): void; star(): void; stomp(): void; hurt(): void;
   spring(): void; checkpoint(): void; bump(): void; power(): void; win(): void; lose(): void;
-  bark(): void; swim(): void; shot(): void; thud(): void; roar(): void; bossHit(): void; burrow(): void; golden(): void;
+  bark(who: Hero): void; swim(): void; shot(): void; thud(): void; roar(enter?: boolean): void; bossHit(): void; burrow(): void; golden(): void;
+  /** Golpe que paran el escudo o las alas. */ guard(): void; flag(): void; hug(): void; cage(): void; bossDown(): void;
 }
 export interface Events { onWin(): void; onGameOver(): void }
 
@@ -268,7 +269,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     eng.hugged = true; eng.hugT = HUG_TIME;
     eng.respawnX = data.picnic.x - PW / 2; eng.respawnY = data.picnic.y - PH;
     eng.px = seatX(data, FAVORITE[eng.hero]) - PW / 2;
-    sfx.golden();
+    sfx.hug();
   }
 
   /* ----- zona especial ----- */
@@ -283,7 +284,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
       eng.respawnY = zone.entryY - PH;
       if (mode !== "dash") eng.vy = Math.min(eng.vy, -320);
       say(eng, cx0 + 60, eng.py - 34, tr(mode === "flappy" ? "¡A volar! Toca para aletear" : mode === "jet" ? "¡Cohete! Mantén para subir" : "¡Carrera! Solo salta"), "#fff3b0");
-      sfx.checkpoint();
+      sfx.flag();
     } else {
       const done = data.zones.findIndex((z) => cx0 >= z.x2 && cx0 < z.x2 + TILE * 3);
       if (done >= 0 && !eng.zonesDone.includes(done)) {
@@ -301,7 +302,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     eng.respawnX = f.x - PW / 2;
     eng.respawnY = f.y - (mode === "dash" ? PH : PH / 2);
     say(eng, cx0 + 50, eng.py - 30, tr("¡Banderita! Sigues desde aquí"));
-    sfx.checkpoint();
+    sfx.flag();
   }
   const env = mode === "normal" ? theme.env : "aire";
   const swim = env === "agua";
@@ -405,7 +406,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
     if (!eng.fighting && eng.px > arena.x1 + 50) {
       eng.fighting = true;
       boss.state = "intro"; boss.t = 0;
-      sfx.roar();
+      sfx.roar(true);
       if (data.level === RESCUE_LEVEL && !eng.friend) say(eng, cageX(data), arena.groundY - CAGE_HIGH + 24, tr("¡Nina está encerrada!"), "#ffd1e0");
     }
     if (eng.fighting) minX = arena.x1;
@@ -615,8 +616,7 @@ function step(eng: Engine, dt: number, input: InputState, sfx: Sounds, viewW: nu
   /* ----- caída ----- */
   if (eng.py > WORLD_H * TILE + 90) {
     eng.deaths += 1;
-    if (eng.shieldT > 0) eng.shieldT = 0; else eng.hearts -= 1;
-    sfx.hurt();
+    if (eng.shieldT > 0) { eng.shieldT = 0; sfx.guard(); } else { eng.hearts -= 1; sfx.hurt(); }
     respawn(eng);
     if (eng.hearts <= 0) { eng.hearts = 0; ev.onGameOver(); return true; }
     say(eng, eng.respawnX + PW / 2, eng.respawnY - 30, tr("¡Cuidado!"));
@@ -670,16 +670,15 @@ function hurt(eng: Engine, sfx: Sounds, ev: Events, up: boolean, fromX: number):
   if (eng.invuln > 0 || eng.won) return false;
   eng.shake = 7;
   eng.hurtT = 0.5;
-  sfx.hurt();
   if (eng.shieldT > 0) {
-    eng.shieldT = 0;
+    eng.shieldT = 0; sfx.guard();
     say(eng, eng.px + PW / 2, eng.py - 16, tr("¡El escudo te salvó!"), "#c7f9cc");
     burst(eng, eng.px + PW / 2, eng.py + PH / 2, "#c7f9cc", 14, 170);
   } else if (eng.wingsT > 0) {
-    eng.wingsT = 0;
+    eng.wingsT = 0; sfx.guard();
     say(eng, eng.px + PW / 2, eng.py - 16, tr("¡Perdiste las alas!"), "#bfefff");
   } else {
-    eng.hearts -= 1;
+    eng.hearts -= 1; sfx.hurt();
     if (eng.hearts <= 0) { eng.hearts = 0; eng.deaths += 1; ev.onGameOver(); return true; }
   }
   eng.invuln = 1.6;
@@ -849,7 +848,7 @@ function bossShot(eng: Engine, b: Boss, o: Partial<Shot>) {
 function hitBoss(eng: Engine, b: Boss, sfx: Sounds) {
   b.hp -= 1;
   eng.shake = 10; eng.slow = 0.12;
-  sfx.bossHit();
+  if (b.hp > 0) sfx.bossHit(); else sfx.bossDown();
   const x = b.x + b.w / 2;
   burst(eng, x, b.y + 16, "#ffd166", 24, 260);
   ring(eng, x, b.y + 20, "#ffffff", 26);
@@ -860,11 +859,11 @@ function hitBoss(eng: Engine, b: Boss, sfx: Sounds) {
   eng.slow = 0.7;
   say(eng, x, b.y - 24, tr("¡Jefe vencido! +{n} huesitos", { n: BOSS_PRIZE }), "#ffe066");
   confetti(eng, x, b.y + 20, 110);
-  sfx.star();
   if (eng.data.level === RESCUE_LEVEL && !eng.friend) {
     eng.friend = true; eng.rescued = true;
     const cage = cageX(eng.data);
     callFriend(eng, sfx, 40);
+    sfx.cage();
     Object.assign(eng.buddy!, { x: cage - PW / 2, y: eng.data.arena!.groundY - CAGE_HIGH - PH, away: true });
     say(eng, cage, eng.data.arena!.groundY - 120, tr("¡Nina está libre!"), "#ffd1e0");
     confetti(eng, cage, eng.data.arena!.groundY - 130, 60);
@@ -878,7 +877,7 @@ export const CAGE_HIGH = 102;
 
 function callFriend(eng: Engine, sfx: Sounds, seconds: number) {
   eng.friendT = Math.max(eng.friendT, seconds);
-  sfx.bark();
+  sfx.bark(otherHero(eng.hero));
   eng.buddy ??= { x: eng.px, y: eng.py, vx: 0, vy: 0, face: eng.face, onGround: eng.onGround, runT: 0, prey: null, away: false, off: 0, trail: [] };
 }
 function updateBuddy(eng: Engine, dt: number, sfx: Sounds) {
@@ -908,7 +907,7 @@ function updateBuddy(eng: Engine, dt: number, sfx: Sounds) {
       const d = Math.abs(e.x - eng.px);
       if (e.alive && d < near && Math.abs(e.y - eng.py) < 150) { near = d; b.prey = e; }
     }
-    if (b.prey) sfx.bark();
+    if (b.prey) sfx.bark(otherHero(eng.hero));
   }
   if (b.prey && b.prey.alive) {
     const e = b.prey;

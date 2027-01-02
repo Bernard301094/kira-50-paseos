@@ -461,7 +461,7 @@ function Game({ level, hero, friend, playable, backRef, controls, onControls, sf
       t1 = window.setTimeout(() => setIntro(false), 2600);
     })();
     raf = requestAnimationFrame(frame);
-    (window as unknown as { __kira?: unknown }).__kira = { eng, music, inputNow: () => input.current };
+    (window as unknown as { __kira?: unknown }).__kira = { eng, music, sfx, inputNow: () => input.current };
     return () => { stop = true; cancelAnimationFrame(raf); clearTimeout(t1); ro.disconnect(); };
   }, [level, sfx]); // eslint-disable-line react-hooks/exhaustive-deps
 
