@@ -109,6 +109,9 @@ python3 tools/musica.py cancion.mp3 musica-02-barrio
 bun run build
 ```
 
+Si conoces su velocidad, añade `--pulso 120`: suena entera y el final se enlaza
+con el principio justo al compás (`--tiempos 3` si es un vals).
+
 | Nombre | Cuándo suena |
 | --- | --- |
 | `musica-portada` | Portada y mapa |

@@ -4,6 +4,57 @@
     "loop": 39.02444,
     "v": "4cdb5881"
   },
+  "musica-02-barrio": {
+    "from": 2.66,
+    "loop": 64.0,
+    "v": "43156958"
+  },
+  "musica-03-naturaleza": {
+    "from": 3.1,
+    "loop": 64.0,
+    "v": "1af0fe6c"
+  },
+  "musica-04-perritos": {
+    "from": 3.1,
+    "loop": 59.52,
+    "v": "b05a5787"
+  },
+  "musica-05-fiesta": {
+    "from": 3.081,
+    "loop": 68.33333,
+    "v": "cf174dee"
+  },
+  "musica-06-mundo": {
+    "from": 3.1,
+    "loop": 64.0,
+    "v": "6852b496",
+    "start": 8.0
+  },
+  "musica-07-mar": {
+    "from": 3.0029,
+    "loop": 60.0,
+    "v": "eb8a9236"
+  },
+  "musica-08-tiempo": {
+    "from": 3.1,
+    "loop": 61.93549,
+    "v": "f45ea352"
+  },
+  "musica-09-cuentos": {
+    "from": 2.8522,
+    "loop": 65.79311,
+    "v": "920c411e"
+  },
+  "musica-10-estrellas": {
+    "from": 3.1,
+    "loop": 64.0,
+    "v": "6492467f"
+  },
+  "musica-final": {
+    "from": 0.1,
+    "loop": 151.40776,
+    "v": "2266c4e3"
+  },
   "musica-jefe": {
     "from": 0.1,
     "loop": 61.01823,

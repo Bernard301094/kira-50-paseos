@@ -9,6 +9,11 @@ Con --desde, la primera vez suena desde ese segundo (por ejemplo, la entrada de
 la canción) y después solo se repite el tramo elegido. Si ningún tramo encaja
 bien, usa la canción entera con su propio final; --entera lo pide a propósito.
 
+Con --pulso (pulsos por minuto) suena entera y el final se enlaza con el
+principio justo al compás; --tiempos 3 si es un vals. --empieza salta una
+entrada floja, pero solo la primera vez:
+    python3 tools/musica.py cancion.mp3 musica-06-mundo --pulso 120 --empieza 8
+
 Necesita ffmpeg, numpy y scipy. Anota cada canción en src/musica.json.
 """
 import hashlib, json, pathlib, re, subprocess, sys
@@ -71,16 +76,32 @@ def afinar(x, sr, a, L):
     return L + (k - r) / sr, float((c / n)[k])
 
 
-def main(origen, nombre, desde=None, entera=False):
+def al_compas(x, sr, pulso, tiempos):
+    """Canción entera: el principio vuelve a entrar en el compás que sigue al final."""
+    fuerza = np.sqrt(np.convolve((x ** 2).mean(1), np.ones(2205) / 2205, "same"))
+    fin = np.where(fuerza > 0.35 * np.percentile(fuerza, 90))[0][-1] / sr
+    compas = tiempos * 60 / pulso
+    n = int(round(np.ceil((fin - 0.35) / compas) * compas * sr))
+    resto = x[n:n + 3 * sr]                     # el eco final suena encima del principio
+    vuelta = x[:len(resto) + int((COLA + 0.1) * sr)].copy()
+    vuelta[:len(resto)] += resto
+    cuerpo = np.zeros((n, 2)); cuerpo[:min(n, len(x))] = x[:n]
+    return np.concatenate([cuerpo, vuelta]), len(resto), n
+
+
+def main(origen, nombre, desde=None, entera=False, pulso=None, tiempos=4, empieza=0.0):
     mono = leer(origen, SR, 1)[:, 0]
     F, golpes = rasgos(mono)
     nivel = np.sqrt(np.convolve(mono ** 2, np.ones(SR) / SR, "same"))[::HOP][:F.shape[1]]
-    a, L, parecido = (0, 0, 0) if entera else buscar(F, nivel, len(mono) / SR)
+    a, L, parecido = (0, 0, 0) if entera or pulso else buscar(F, nivel, len(mono) / SR)
     sr = 44100
     x = leer(origen, sr, 2, NIVELAR).astype(np.float64)
-    if parecido < MINIMO:
+    if pulso:
+        todo, p, n = al_compas(x, sr, pulso, tiempos)
+        modo = f"entera, {n / sr * pulso / 60 / tiempos:.0f} compases"
+    elif parecido < MINIMO:
         fuerte = np.where(np.abs(x).max(1) > 0.01)[0]
-        i, fin, p = max(0, fuerte[0] - 400), min(len(x), fuerte[-1] + int(0.2 * sr)), 0
+        i, fin, p = max(int((desde or 0) * sr), fuerte[0] - 400, 0), min(len(x), fuerte[-1] + int(0.2 * sr)), 0
         n, modo = fin - i, "entera"
         todo = x[i:fin].copy()
         todo[-int(0.2 * sr):] *= np.linspace(1, 0, int(0.2 * sr))[:, None]
@@ -95,7 +116,8 @@ def main(origen, nombre, desde=None, entera=False):
             k = 2 if onda > 0.6 else 1
             todo[-c:] = todo[-c:] * np.cos(t) ** k + x[i - c:i] * np.sin(t) ** k
         todo[:int(0.02 * sr)] *= np.linspace(0, 1, int(0.02 * sr))[:, None]
-    todo = np.concatenate([todo, todo[p:p + int(COLA * sr)]]).astype(np.float32)
+    if not pulso: todo = np.concatenate([todo, todo[p:p + int(COLA * sr)]])
+    todo = todo.astype(np.float32)
     med = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-f", "f32le", "-ar", str(sr), "-ac", "2", "-i", "-", "-af", "ebur128=framelog=quiet", "-f", "null", "-"], input=todo.tobytes(), capture_output=True).stderr.decode()
     lufs = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", med)[-1])
     todo *= 10 ** ((LUFS - lufs) / 20)
@@ -108,6 +130,7 @@ def main(origen, nombre, desde=None, entera=False):
     datos = json.loads(lista.read_text()) if lista.exists() else {}
     # el MP3 puede correrse unas milésimas: el salto se hace 0,1 s después del borde
     datos[nombre] = {"from": round(p / sr + 0.1, 4), "loop": round(n / sr, 5), "v": hashlib.sha1(sale.read_bytes()).hexdigest()[:8]}
+    if empieza: datos[nombre]["start"] = empieza
     lista.write_text(json.dumps(dict(sorted(datos.items())), indent=2) + "\n")
     print(f"{nombre}: {modo}; {len(todo) / sr:.0f} s, {sale.stat().st_size // 1024} KB")
 
@@ -116,5 +139,6 @@ if __name__ == "__main__":
     import argparse
     q = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     q.add_argument("origen"); q.add_argument("nombre"); q.add_argument("--desde", type=float); q.add_argument("--entera", action="store_true")
+    q.add_argument("--pulso", type=float); q.add_argument("--tiempos", type=int, default=4); q.add_argument("--empieza", type=float, default=0)
     o = q.parse_args()
-    main(o.origen, o.nombre, o.desde, o.entera)
+    main(o.origen, o.nombre, o.desde, o.entera, o.pulso, o.tiempos, o.empieza)

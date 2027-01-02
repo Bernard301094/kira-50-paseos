@@ -7,7 +7,8 @@ import LIST from "./musica.json";
 import { chapterOf } from "./themes";
 
 export type Song = string;
-interface Info { from: number; loop: number; v: string }
+/** from y loop: qué tramo se repite; start: por dónde empieza la primera vez. */
+interface Info { from: number; loop: number; v: string; start?: number }
 const SONGS: Record<Song, Info | undefined> = LIST;
 
 const CHAPTER_SONGS = ["casa", "barrio", "naturaleza", "perritos", "fiesta", "mundo", "mar", "tiempo", "cuentos", "estrellas"].map((n, i) => `musica-${String(i + 1).padStart(2, "0")}-${n}`);
@@ -92,7 +93,7 @@ export class Music {
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.gain.setTargetAtTime(this.level, ctx.currentTime, 0.12);
     src.connect(gain).connect(music);
-    const offset = this.left.get(song) ?? 0;
+    const offset = this.left.get(song) ?? info.start ?? 0;
     src.start(0, offset);
     this.now = { song, src, gain, at: ctx.currentTime, offset };
   }
