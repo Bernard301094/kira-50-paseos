@@ -204,6 +204,10 @@ export function drawGoal(g: G, x: number, y: number, t: number) {
 /* ---------- Kira ---------- */
 export type Pose = "quieta" | "corre1" | "corre2" | "corre3" | "salta" | "cae" | "golpe" | "duerme";
 const KIRA_H = 52;
+/** Centro de la cabeza en cada pose, medido desde los pies (para el casco de burbuja). */
+const HEAD: Record<Pose, [number, number]> = {
+  quieta: [17, -42], corre1: [21, -31], corre2: [19, -33], corre3: [19, -33], salta: [13, -44], cae: [20, -29], golpe: [15, -41], duerme: [12, -14],
+};
 
 export function drawKira(g: G, eng: Engine, t: number) {
   const cx = eng.px + PW / 2;
@@ -218,6 +222,7 @@ export function drawKira(g: G, eng: Engine, t: number) {
 
   if (eng.data.theme.night) glow(g, cx, feet - 22, 62, "#ffe8b8", 0.42); // se distingue en la oscuridad
   if (eng.magnetT > 0) for (let i = 0; i < 2; i++) { const k = (t * 1.4 + i * 0.5) % 1; g.strokeStyle = `rgba(255,110,110,${(1 - k) * 0.6})`; g.lineWidth = 2.2; g.beginPath(); g.arc(cx, feet - 20, 52 - k * 24, 0, 6.3); g.stroke(); }
+  let helmet: [number, number] = [0, 0];
   if (eng.invuln > 0 && !eng.won && Math.floor(t * 14) % 2 === 0) g.globalAlpha = 0.4;
 
   {
@@ -247,9 +252,11 @@ export function drawKira(g: G, eng: Engine, t: number) {
     }
     if (eng.mode === "jet") put(g, sprite("jet", 34, 24, 17, 12, (k) => { rr(k, -12, -7, 22, 14, 6, vg(k, -7, 7, "#ffffff", "#c8d4e4", "#7a88a0")); po(k, [10, -5, 16, 0, 10, 5], "#f0533f"); rr(k, -15, -5, 4, 10, 1, "#4a5468"); }), cx - 10, feet - 24);
     put(g, s, cx + eng.face * 2, feet + 2 + dy, sx * eng.face, sy, rot * eng.face);
+    const [hx, hy] = HEAD[pose];
+    helmet = [cx + eng.face * (2 + hx * Math.cos(rot) - hy * Math.sin(rot)), feet + 2 + dy + hx * Math.sin(rot) + hy * Math.cos(rot)];
   }
   g.globalAlpha = 1;
-  if (swim) put(g, sprite("casco", 50, 50, 25, 25, (k) => { el(k, 0, 0, 20, 20, rg(k, 6, -8, 2, 22, "rgba(255,255,255,.55)", "rgba(190,240,255,.16)", "rgba(190,240,255,.34)")); k.strokeStyle = "rgba(255,255,255,.75)"; k.lineWidth = 1.6; k.beginPath(); k.arc(0, 0, 19.5, 0, 6.3); k.stroke(); el(k, 8, -9, 4.4, 2.4, "rgba(255,255,255,.9)", -0.7); }, { raw: true }), cx + eng.face * 13, feet - 37, eng.face, 1);
+  if (swim) put(g, sprite("casco", 50, 50, 25, 25, (k) => { el(k, 0, 0, 20, 20, rg(k, 6, -8, 2, 22, "rgba(255,255,255,.55)", "rgba(190,240,255,.16)", "rgba(190,240,255,.34)")); k.strokeStyle = "rgba(255,255,255,.75)"; k.lineWidth = 1.6; k.beginPath(); k.arc(0, 0, 19.5, 0, 6.3); k.stroke(); el(k, 8, -9, 4.4, 2.4, "rgba(255,255,255,.9)", -0.7); }, { raw: true }), helmet[0], helmet[1], eng.face, 1);
   if (eng.shieldT > 0) {
     const k = 1 + Math.sin(t * 6) * 0.04;
     put(g, sprite("bubble", 90, 90, 45, 45, (c) => { el(c, 0, 0, 41, 41, rg(c, 0, 0, 22, 41, "rgba(150,255,180,.05)", "rgba(120,240,160,.42)")); c.strokeStyle = "rgba(190,255,200,.95)"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 40, 0, 6.3); c.stroke(); el(c, 17, -22, 9, 4.5, "rgba(255,255,255,.8)", -0.8); }, { raw: true }), cx, feet - 22, k, k);
